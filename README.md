@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ফ্রন্টএন্ড (Next.js 15) — দুই ভার্সন
 
-## Getting Started
+| ভার্সন | URL | ফাইল |
+|---|---|---|
+| সাধারণ ওয়েবসাইট (SSR, SEO-সেরা) | `/`, `/products`, `/shops/[slug]`, `/products/[slug]` | `src/app/(site)/` |
+| 3D ভার্চুয়াল মল | `/real_shop` | `src/app/real_shop/` (আপনার page.tsx, পুরনো কমেন্ট-করা কপি বাদ দেওয়া) |
 
-First, run the development server:
-
+## চালানো
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local     # মান বসান
+npm run dev                    # http://localhost:3000
 ```
+আগে ব্যাকএন্ড (`../backend/README.md`) চালু থাকতে হবে।
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## ফিচার
+| পেজ | কাজ |
+|---|---|
+| `/login`, `/register` | **একই ফর্মে** লগইন / নতুন অ্যাকাউন্ট — নতুনের জন্য শুধু নাম + মোবাইল + পাসওয়ার্ড, সঙ্গে সঙ্গে লগইন। কার্ট পেজেও ইনলাইন |
+| `/products` | সার্চ, ক্যাটাগরি, **নতুন/পুরনো**, দামের সীমা (সর্বনিম্ন–সর্বোচ্চ), **কম দাম ↑ / বেশি দাম ↓** সর্ট, স্টকে আছে, পেজিনেশন |
+| `/category/[slug]` | ক্যাটাগরি পেজ (গুগলে ইনডেক্স হয়, নিজস্ব title/description) |
+| `/products/[slug]` | পণ্যের পাতা: ক্যাটাগরি, নতুন/পুরনো, ক্যাশব্যাক, কার্টে যোগ |
+| `/cart` | কার্ট + অর্ডার (ক্যাশ অন ডেলিভারি) |
+| `/account` | ওয়ালেট, টাকা তুলুন (bKash/Nagad/Rocket), আমার অর্ডার |
+| `/admin` | অ্যাডমিন: ওভারভিউ, অর্ডার, **পণ্য (ছবি আপলোডসহ যোগ/সম্পাদনা)**, ক্যাটাগরি, উইথড্র, ব্যবহারকারী, ইমপোর্ট |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **পণ্য আপলোড শুধু অ্যাডমিনের** (`/admin` → পণ্য → ➕ নতুন পণ্য)। সাধারণ ইউজার কিনতে ও ক্যাশব্যাক তুলতে পারে।
+- **3D কার্ড:** পণ্য ও ক্যাটাগরির কার্ড মাউসের সাথে হেলে (টিল্ট), ছবি ও দাম সামনে ভেসে ওঠে; মোবাইলে/রিডিউসড-মোশনে অ্যানিমেশন বন্ধ থাকে।
+- **কার্ড থেকেই "কার্টে যোগ করুন"।**
+- **3D মল (`/real_shop`) এখন ডাটাবেসের সাথে যুক্ত:** পণ্য আসে `/api/products` থেকে; মলের কার্ট আর সাধারণ সাইটের কার্ট **একই** (দুই জায়গা থেকেই যোগ/কমানো যায়, পেজ বদলালেও থাকে)। 3D মলের কার্ট থেকে Checkout করলে লগইন (না থাকলে লগইন পেজে নেয়) → ঠিকানা দিয়ে `POST /api/orders` → ডাটাবেসে আসল অর্ডার (ক্যাশ অন ডেলিভারি)। উপরের 💰 এখন আপনার আসল ওয়ালেট ব্যালেন্স। ডেমো ১,০০,০০০ টাকার নকল ব্যালেন্স আর নেই।
+- **ক্যাশব্যাক:** ক্রেতা পণ্য কিনলে, অ্যাডমিন অর্ডার "সম্পন্ন" করার পর প্রতি পিসে নির্ধারিত টাকা (ডিফল্ট ৳১০) ওয়ালেটে জমা হয় এবং `/account?tab=withdraw` থেকে তোলা যায়।
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## অ্যাডমিন ড্যাশবোর্ড ও লাইভ কাউন্ট
+- `/admin` → অ্যাডমিন অ্যাকাউন্টে (ফোন + পাসওয়ার্ড) লগইন; অ্যাডমিন বানাতে ব্যাকএন্ডের `AdminSeeder` চালান। এখন অনলাইন, আজ/গতকাল/৭ দিন/মোট ভিউ, ১৪ দিনের চার্ট, জনপ্রিয় পেজ, রেফারার, সাম্প্রতিক ভিজিট — প্রতি ৫ সেকেন্ডে লাইভ আপডেট।
+- সেখান থেকেই JSON ইমপোর্ট, ছবি আপলোড, পণ্য মোছা যায়।
+- সব পাবলিক পেজ (3D মলসহ) অটো ট্র্যাক হয়; ফুটারে "এখন অনলাইনে: N জন" দেখায়। `/admin` ট্র্যাক হয় না।
+- ব্যাকএন্ডে নতুন migration চালাতে হবে (`php artisan migrate`) অথবা আপডেট করা `database.sql` ইমপোর্ট করুন।
 
-## Learn More
+## SEO যা আছে
+- প্রতি পেজে আলাদা title/description/canonical/OpenGraph/Twitter
+- সার্ভার-সাইড রেন্ডার + ISR (৫ মিনিট) → Google পুরো HTML পায়
+- JSON-LD: Organization, WebSite+SearchAction, Product, BreadcrumbList, ItemList, FAQPage
+- `/sitemap.xml` (API থেকে অটো), `/robots.txt`, OG ইমেজ
+- 3D মলের canvas Google পড়ে না, তাই `/real_shop`-এর নিচে ক্রল-যোগ্য দোকান/পণ্য তালিকা আছে
+- সার্চ রেজাল্ট (`?q=`) noindex
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## লাইভ হওয়ার পর (গুগল র‍্যাংকিংয়ের জন্য আসল কাজ)
+1. `NEXT_PUBLIC_SITE_URL` আসল ডোমেইন দিন, HTTPS চালু করুন।
+2. Google Search Console-এ সাইট যোগ করে `https://yourdomain.com/sitemap.xml` সাবমিট করুন।
+3. প্রতিটি পণ্যে আসল ছবি ও বিস্তারিত বিবরণ দিন (এটা র‍্যাংকিংয়ে সবচেয়ে বড় ভূমিকা রাখে)।
+4. Facebook/অন্য সাইট থেকে লিংক (backlink) তৈরি করুন, Google Business Profile খুলুন।
+> কোনো কোড ১ নম্বর র‍্যাংকিংয়ের নিশ্চয়তা দিতে পারে না; কোড SEO-এর ভিত্তি তৈরি করে, র‍্যাংকিং আসে কনটেন্ট, গতি ও লিংক থেকে।
+"# my-shoping" 
