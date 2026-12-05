@@ -157,3 +157,13 @@ body { -webkit-tap-highlight-color: transparent; }
   .set-row { padding: .75rem .6rem; gap: .6rem; }
 }
 .set-row > span:nth-child(2) { min-width: 0; }
+
+/* ---------- সাইড মেনু (মোবাইল/ট্যাবলেট টপ বার) ---------- */
+.app-drawer { padding-top: calc(.75rem + env(safe-area-inset-top, 0px)); padding-bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); animation: appDrawer .2s ease-out; }
+@keyframes appDrawer { from { transform: translateX(-100%); } to { transform: none; } }
+.app-drawer-link { display: flex; align-items: center; gap: .75rem; min-height: 46px; padding: .6rem .8rem; border-radius: .9rem; font-weight: 600; font-size: .95rem; }
+.app-drawer-link:hover, .app-drawer-link:active { background: rgba(255,255,255,.07); }
+.app-drawer-link.on { background: rgba(139,92,246,.18); color: #fff; }
+/* টপ বারের ভেতরের কিছু যেন কখনো পাশে বেরিয়ে না যায় */
+.app-top > div { min-width: 0; }
+@media (prefers-reduced-motion: reduce) { .app-drawer { animation: none; } }

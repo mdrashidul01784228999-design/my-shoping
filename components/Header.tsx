@@ -23,12 +23,27 @@ const I = {
   user: ["M20 21v-1a6 6 0 0 0-6-6h-4a6 6 0 0 0-6 6v1", "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"],
   bell: ["M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8", "M10.3 20a1.9 1.9 0 0 0 3.4 0"],
   search: ["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", "M21 21l-4.3-4.3"],
+  menu: ["M4 6h16", "M4 12h16", "M4 18h16"],
+  close: ["M6 6l12 12", "M18 6L6 18"],
 };
+
+/* মোবাইল/ট্যাবলেটের সাইড মেনুর লিংক (ডেস্কটপ মেনুর সব লিংক) */
+const NAV = [
+  { h: "/products", l: "সব পণ্য", i: "🛍️" },
+  { h: "/used", l: "পুরনো", i: "♻️" },
+  { h: "/digital", l: "ডিজিটাল", i: "💾" },
+  { h: "/ai", l: "AI", i: "🤖" },
+  { h: "/#shops", l: "দোকান", i: "🏪" },
+  { h: "/mynews", l: "মাইনিউজ", i: "📰" },
+  { h: "/games", l: "গেম", i: "🎮" },
+  { h: "/real_shop", l: "3D মল", i: "✦" },
+];
 
 export default function Header() {
   const { user, loading, logout } = useAuth();
   const { count } = useCart();
   const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState(false); // সাইড মেনু (মোবাইল/ট্যাবলেট)
   const [q, setQ] = useState("");
   const router = useRouter();
   const path = usePathname() || "/";
@@ -46,7 +61,17 @@ export default function Header() {
   }, [uid]);
 
   // পেজ বদলালে মেনু বন্ধ
-  useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => { setOpen(false); setMenu(false); }, [path]);
+
+  // সাইড মেনু খোলা থাকলে পেছনের পেজ স্ক্রল বন্ধ + Esc দিয়ে বন্ধ
+  useEffect(() => {
+    if (!menu) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    window.addEventListener("keydown", k);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", k); };
+  }, [menu]);
 
   const search = (e: React.FormEvent) => { e.preventDefault(); if (q.trim()) router.push(`/products?q=${encodeURIComponent(q.trim())}`); };
   const is = (h: string) => (h === "/" ? path === "/" : path === h || path.startsWith(h + "/"));
@@ -56,16 +81,19 @@ export default function Header() {
   return (
     <>
       <header className="app-top sticky top-0 z-40 border-b border-white/10 bg-[#07070d]/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
-          <Link href="/" className="press shrink-0" title={`${SITE_NAME} হোম`} aria-label={`${SITE_NAME} হোম`}>
-            <Logo size={34} />
-          </Link>
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-4">
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            <button type="button" onClick={() => setMenu(true)} className="app-icon-btn press shrink-0 xl:!hidden" aria-label="মেনু খুলুন" aria-expanded={menu} aria-controls="app-drawer"><Ic d={I.menu} /></button>
+            <Link href="/" className="press shrink-0" title={`${SITE_NAME} হোম`} aria-label={`${SITE_NAME} হোম`}>
+              <Logo size={34} textClass="max-[419px]:hidden" />
+            </Link>
+          </div>
 
-          <form role="search" className="hidden max-w-xs flex-1 md:block" onSubmit={search}>
+          <form role="search" className="hidden min-w-[7rem] max-w-xs flex-1 md:block" onSubmit={search}>
             <input value={q} onChange={(e) => setQ(e.target.value)} className="input !rounded-full !py-1.5 text-sm" placeholder="🔍 পণ্য খুঁজুন…" aria-label="পণ্য খুঁজুন" />
           </form>
 
-          <nav aria-label="প্রধান মেনু" className="hidden items-center gap-5 text-sm font-medium md:flex">
+          <nav aria-label="প্রধান মেনু" className="hidden shrink-0 items-center gap-4 whitespace-nowrap text-sm font-medium xl:flex 2xl:gap-5">
             <Link href="/products" className="muted transition hover:text-white">সব পণ্য</Link>
             <Link href="/used" className="muted transition hover:text-white">পুরনো</Link>
             <Link href="/digital" className="muted transition hover:text-white">ডিজিটাল</Link>
@@ -76,13 +104,13 @@ export default function Header() {
             <Link href="/real_shop" className="btn btn-sm">✦ 3D মল</Link>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* কার্ট: ডেস্কটপে এখানে, মোবাইলে নিচের ট্যাব বারে */}
-            <Link href="/cart" className="btn btn-ghost btn-sm relative hidden md:inline-flex" aria-label="কার্ট">
+            <Link href="/cart" className="btn btn-ghost btn-sm relative !hidden md:!inline-flex" aria-label="কার্ট">
               🛒
               {count > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-[var(--gold)] px-1 text-[11px] font-bold text-black">{count}</span>}
             </Link>
-            <Link href="/mynews" className="app-icon-btn press md:!hidden" aria-label="মাইনিউজ" title="মাইনিউজ — পোস্ট করুন, পয়েন্ট আয় করুন"><span aria-hidden className="text-base leading-none">📰</span></Link>
+            <Link href="/mynews" className="app-icon-btn press !hidden sm:!grid md:!hidden" aria-label="মাইনিউজ" title="মাইনিউজ — পোস্ট করুন, পয়েন্ট আয় করুন"><span aria-hidden className="text-base leading-none">📰</span></Link>
             {user && (
               <Link href="/account?tab=messages" className="app-icon-btn press" aria-label={unread ? `${unread}টি নতুন মেসেজ` : "মেসেজ"} title="মেসেজ ও অফার">
                 <Ic d={I.bell} />
@@ -91,10 +119,10 @@ export default function Header() {
             )}
             {!loading && (user ? (
               <div className="relative">
-                <button onClick={() => setOpen((o) => !o)} className="press flex items-center gap-2 rounded-full border border-white/10 bg-white/[.07] py-1 pl-1 pr-3 text-sm" aria-expanded={open} aria-haspopup="menu">
+                <button onClick={() => setOpen((o) => !o)} className="press flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[.07] py-1 pl-1 pr-2.5 text-sm sm:gap-2 sm:pr-3" aria-expanded={open} aria-haspopup="menu">
                   <Avatar src={user.avatar} name={user.name} size={30} />
-                  <span className="hidden max-w-20 truncate font-semibold sm:inline">{user.name}</span>{user.is_verified && <VerifiedBadge />}
-                  <span className="gold-text text-xs font-extrabold sm:text-sm" title="ওয়ালেট ব্যালেন্স">💰 {tk(user.balance)}</span>
+                  <span className="hidden max-w-20 truncate font-semibold sm:inline lg:hidden 2xl:inline">{user.name}</span>{user.is_verified && <VerifiedBadge />}
+                  <span className="gold-text inline-block max-w-[6.5rem] truncate align-middle text-xs font-extrabold sm:text-sm" title="ওয়ালেট ব্যালেন্স">💰 {tk(user.balance)}</span>
                 </button>
                 {open && (<>
                   <button aria-label="মেনু বন্ধ করুন" className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
@@ -120,20 +148,43 @@ export default function Header() {
             ) : (
               <>
                 <Link href="/login" className="btn btn-ghost btn-sm">লগইন</Link>
-                <Link href="/register" className="btn btn-gold btn-sm hidden sm:inline-flex">রেজিস্ট্রেশন</Link>
+                <Link href="/register" className="btn btn-gold btn-sm !hidden sm:!inline-flex">রেজিস্ট্রেশন</Link>
               </>
             ))}
           </div>
         </div>
 
         {/* মোবাইলে সার্চ বার (অ্যাপের মতো টপ বারের নিচে) */}
-        <form role="search" className="mx-auto max-w-6xl px-4 pb-3 md:hidden" onSubmit={search}>
+        <form role="search" className="mx-auto max-w-7xl px-3 pb-2.5 sm:px-4 sm:pb-3 md:hidden" onSubmit={search}>
           <label className="app-search">
             <Ic d={I.search} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="পণ্য খুঁজুন…" aria-label="পণ্য খুঁজুন" enterKeyHint="search" />
           </label>
         </form>
       </header>
+
+      {/* সাইড মেনু — মোবাইল ও ট্যাবলেটে সব লিংক এখানে (header-এর বাইরে, যেন blur-এর কারণে আটকে না যায়) */}
+      {menu && (
+        <div className="fixed inset-0 z-[60] xl:hidden" role="dialog" aria-modal="true" aria-label="প্রধান মেনু">
+          <button type="button" aria-label="মেনু বন্ধ করুন" className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-sm" onClick={() => setMenu(false)} />
+          <aside id="app-drawer" className="app-drawer absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col gap-1 overflow-y-auto overscroll-contain border-r border-white/10 bg-[#0d0d16] px-3 shadow-2xl">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <Logo size={30} />
+              <button type="button" onClick={() => setMenu(false)} className="app-icon-btn press shrink-0" aria-label="বন্ধ করুন"><Ic d={I.close} /></button>
+            </div>
+            {NAV.map((n) => (
+              <Link key={n.h} href={n.h} onClick={() => setMenu(false)} className={`app-drawer-link ${n.h !== "/#shops" && is(n.h) ? "on" : ""}`}><span aria-hidden className="w-6 text-center text-lg">{n.i}</span>{n.l}</Link>
+            ))}
+            <Link href="/cart" onClick={() => setMenu(false)} className="app-drawer-link"><span aria-hidden className="w-6 text-center text-lg">🛒</span>কার্ট{count > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-[var(--gold)] px-1 text-[11px] font-bold text-black">{count}</span>}</Link>
+            {!loading && !user && (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Link href="/login" onClick={() => setMenu(false)} className="btn btn-ghost btn-sm">লগইন</Link>
+                <Link href="/register" onClick={() => setMenu(false)} className="btn btn-gold btn-sm">রেজিস্ট্রেশন</Link>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
 
       {/* মোবাইল অ্যাপের মতো নিচের ট্যাব বার */}
       {!hideNav && (

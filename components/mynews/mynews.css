@@ -520,3 +520,11 @@ html:not([data-fx="off"]) .mn-story .mn-avw > *:first-child { border-radius: 50%
 .mn-zoom { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 1rem; background: rgba(0,0,0,.88); cursor: zoom-out; animation: mn-msgin .18s ease-out both; }
 .mn-zoom img { max-width: 100%; max-height: 92dvh; border-radius: .8rem; box-shadow: 0 30px 80px rgba(0,0,0,.9); }
 .mn-zoom button { position: absolute; top: max(.8rem, env(safe-area-inset-top)); right: .8rem; width: 2.4rem; height: 2.4rem; border-radius: 50%; color: #fff; font-size: 1.1rem; background: rgba(255,255,255,.15); }
+
+/* ===== টপ বার রেসপন্সিভ (ট্যাবলেটে যেন বেরিয়ে না যায়) ===== */
+.mn-top { min-width: 0; }
+.mn-logo { flex: none; }
+.mn-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
+.mn-tabs::-webkit-scrollbar { display: none; }
+.mn-tab { flex: none; white-space: nowrap; }
+@media (min-width: 768px) and (max-width: 1023px) { .mn-livebadge { display: none; } .mn-tab { padding: .45rem .65rem; } }

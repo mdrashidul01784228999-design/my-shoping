@@ -218,6 +218,13 @@ select.input option { background: #14141f; color: var(--text); }
 /* ---- টপবার ---- */
 .adm-top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: .5rem; padding: .6rem .75rem; background: var(--adm-top); border-bottom: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 @media (min-width: 640px) { .adm-top { padding: .7rem 1.25rem; gap: .7rem; } }
+.adm-top > form { min-width: 0; }
+@media (max-width: 479px) {
+  .adm-top { gap: .3rem; padding: .5rem; }
+  .adm-top .adm-ibtn { width: 2rem; height: 2rem; }
+  .adm-top > form { flex: 1 1 0; min-width: 3.5rem; }
+}
+@media (max-width: 359px) { .adm-top > span.grid { display: none; } }
 .adm-ibtn { position: relative; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 999px; border: 1px solid var(--line-2); color: var(--text); background: transparent; cursor: pointer; }
 .adm-ibtn:hover { background: var(--hover); border-color: rgba(var(--accent-rgb), .5); }
 .adm-ibtn svg { width: 1.05rem; height: 1.05rem; }

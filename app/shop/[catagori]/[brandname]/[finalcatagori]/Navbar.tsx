@@ -17,14 +17,14 @@ export default function Navbar() {
     <nav className="fixed w-full z-50 transition-all duration-300">
       {/* 1. TOP NAVBAR (Disappears on scroll) */}
       {!isScrolled && (
-        <div className="bg-[#1a1a1a] text-[#f5c04a] py-2 px-6 text-center text-xs font-bold tracking-[0.2em] uppercase border-b border-white/5">
+        <div className="bg-[#1a1a1a] text-[#f5c04a] py-2 px-4 sm:px-6 text-center text-[10px] sm:text-xs font-bold tracking-[0.1em] sm:tracking-[0.2em] uppercase border-b border-white/5">
           Free Express Shipping on Orders Over ৳15,000
         </div>
       )}
 
       {/* 2. MAIN FIXED NAVBAR */}
-      <div className={`w-full transition-all duration-300 ${isScrolled ? 'bg-black/80 backdrop-blur-lg py-3 shadow-2xl' : 'bg-transparent py-6'}`}>
-        <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
+      <div className={`w-full transition-all duration-300 ${isScrolled ? 'bg-black/80 backdrop-blur-lg py-3 shadow-2xl' : 'bg-transparent py-4 sm:py-6'}`}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
           
           {/* Mobile Menu Toggle */}
           <button className="lg:hidden text-white" onClick={() => setMobileMenu(true)}>
@@ -32,7 +32,7 @@ export default function Navbar() {
           </button>
 
           {/* Logo */}
-          <div className="text-2xl font-black tracking-tighter text-white italic">
+          <div className="text-xl sm:text-2xl font-black tracking-tighter text-white italic whitespace-nowrap">
             <span className="gold-text">My</span> <span className="grad-text">Shopings</span>
           </div>
 
@@ -44,7 +44,7 @@ export default function Navbar() {
           </div>
 
           {/* Icons */}
-          <div className="flex items-center gap-6 text-white">
+          <div className="flex items-center gap-4 sm:gap-6 text-white">
             <Search size={20} className="hidden sm:block cursor-pointer hover:text-[#f5c04a]" />
             <User size={20} className="hidden sm:block cursor-pointer hover:text-[#f5c04a]" />
             <div className="relative cursor-pointer group">
@@ -58,9 +58,9 @@ export default function Navbar() {
       {/* Mobile Drawer */}
       <AnimatePresence>
         {mobileMenu && (
-          <motion.div initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} className="fixed inset-0 bg-black z-[60] p-10">
+          <motion.div initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} className="fixed inset-0 bg-black z-[60] p-6 sm:p-10 overflow-y-auto">
             <button className="absolute top-6 right-6 text-[#f5c04a]" onClick={() => setMobileMenu(false)}><X size={32}/></button>
-            <div className="flex flex-col gap-8 mt-20 text-3xl font-bold uppercase tracking-tighter italic">
+            <div className="flex flex-col gap-6 sm:gap-8 mt-16 sm:mt-20 text-2xl sm:text-3xl font-bold uppercase tracking-tighter italic">
               <a href="#">New Arrivals</a>
               <a href="#">Collections</a>
               <a href="#">Bestsellers</a>

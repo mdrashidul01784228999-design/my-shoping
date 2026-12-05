@@ -21,12 +21,12 @@ export function LogoMark({ size = 34, className = "" }: { size?: number; classNa
   );
 }
 
-export default function Logo({ size = 34, text = true, className = "" }: { size?: number; text?: boolean; className?: string }) {
+export default function Logo({ size = 34, text = true, className = "", textClass = "" }: { size?: number; text?: boolean; className?: string; textClass?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
       <LogoMark size={size} />
       {text && (
-        <span className="text-[1.15rem] font-extrabold leading-none tracking-tight">
+        <span className={`text-[1.15rem] font-extrabold leading-none tracking-tight ${textClass}`}>
           <span className="gold-text">My</span> <span className="grad-text">Shopings</span>
         </span>
       )}
