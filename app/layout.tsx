@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: SITE_NAME, description: SITE_DESC },
   // Google Search Console যাচাই কোড .env-এ দিন
   // Bing Webmaster কোডও দিতে পারেন (NEXT_PUBLIC_BING_VERIFICATION)
-  verification: { google: process.env.NEXT_PUBLIC_GSC_VERIFICATION, other: process.env.NEXT_PUBLIC_BING_VERIFICATION ? { "msvalidate.01": process.env.NEXT_PUBLIC_BING_VERIFICATION } : undefined },
+  verification: { google: process.env.NEXT_PUBLIC_GSC_VERIFICATION || "WN8_x_NlytB-J_eido9JXqqlchSudKC4OPbV7FoRbXY", other: process.env.NEXT_PUBLIC_BING_VERIFICATION ? { "msvalidate.01": process.env.NEXT_PUBLIC_BING_VERIFICATION } : undefined },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

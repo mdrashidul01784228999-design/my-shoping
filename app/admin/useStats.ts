@@ -15,7 +15,7 @@ export type Stats = {
   top_referrers: { referrer: string; n: number }[];
   recent: { path: string; created_at: string }[];
   counts: { shops: number; products: number };
-  business: { share_paid: number; orders: number; pending_orders: number; revenue: number; reward_paid: number; users: number; pending_products: number; pending_withdrawals: number; pending_withdraw_amount: number; withdrawn: number };
+  business: { share_paid: number; orders: number; pending_orders: number; revenue: number; reward_paid: number; users: number; pending_products: number; pending_withdrawals: number; pending_withdraw_amount: number; pending_referrals: number; withdrawn: number };
 };
 
 const num = (v: unknown) => Number(v) || 0;
@@ -33,7 +33,7 @@ export function normalize(r: any): Stats {
     month: { revenue: num(m.revenue), last_revenue: num(m.last_revenue), orders: num(m.orders), completed: num(m.completed), new_users: num(m.new_users), goal: num(m.goal) || 50000, by_status: m.by_status ?? {} },
     business: {
       orders: num(b.orders), pending_orders: num(b.pending_orders), revenue: num(b.revenue), reward_paid: num(b.reward_paid), share_paid: num(b.share_paid), users: num(b.users),
-      pending_products: num(b.pending_products), pending_withdrawals: num(b.pending_withdrawals), pending_withdraw_amount: num(b.pending_withdraw_amount), withdrawn: num(b.withdrawn),
+      pending_products: num(b.pending_products), pending_withdrawals: num(b.pending_withdrawals), pending_withdraw_amount: num(b.pending_withdraw_amount), pending_referrals: num(b.pending_referrals), withdrawn: num(b.withdrawn),
     },
   };
 }
