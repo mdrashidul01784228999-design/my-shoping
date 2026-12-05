@@ -9,7 +9,7 @@ import { api, del, post as postApi, put } from "@/lib/client";
 import { buzz, play } from "@/lib/mnSound";
 import type { User } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { bn, hueOf, REACTIONS, reactionOf, timeAgo, topReactions, type NewsAuthor, type NewsPost, type NewsShared, type ReactionKey } from "@/lib/mynews";
+import { bn, fileUrl, hueOf, REACTIONS, reactionOf, timeAgo, topReactions, type NewsAuthor, type NewsPost, type NewsShared, type ReactionKey } from "@/lib/mynews";
 import CommentsPanel from "./CommentsPanel";
 import SubscribeButton from "./SubscribeButton";
 
@@ -45,7 +45,7 @@ function Gallery({ images, onOpen }: { images: string[]; onOpen: (i: number) => 
       {images.slice(0, 4).map((u, i) => (
         <button type="button" key={u + i} onClick={() => onOpen(i)} aria-label={`ছবি ${i + 1} বড় করে দেখুন`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={u} alt={`পোস্টের ছবি ${i + 1}`} loading="lazy" />
+          <img src={fileUrl(u)} alt={`পোস্টের ছবি ${i + 1}`} loading="lazy" decoding="async" onError={(e) => { (e.currentTarget.parentElement as HTMLElement | null)?.classList.add("mn-broken"); e.currentTarget.style.visibility = "hidden"; }} />
         </button>
       ))}
     </div>
@@ -275,7 +275,7 @@ function PostCard({ post, me, onPatch, onDelete, onShared, onAuthor, startOpen =
       {box && (
         <div className="mn-modal mn-modal-dark" role="dialog" aria-modal="true" aria-label="ছবি" onClick={() => setBox(null)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={box.list[box.i]} alt={`ছবি ${box.i + 1}`} className="max-h-[88vh] max-w-full rounded-2xl object-contain" onClick={(e) => e.stopPropagation()} />
+          <img src={fileUrl(box.list[box.i])} alt={`ছবি ${box.i + 1}`} className="max-h-[88vh] max-w-full rounded-2xl object-contain" onClick={(e) => e.stopPropagation()} />
           {box.list.length > 1 && (
             <div className="absolute bottom-6 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
               <button className="mn-btn mn-btn-sm" onClick={() => setBox((b) => b && { ...b, i: (b.i + b.list.length - 1) % b.list.length })}>◀</button>

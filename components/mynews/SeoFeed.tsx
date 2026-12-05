@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { NewsPost } from "@/lib/mynews";
+import { fileUrl, type NewsPost } from "@/lib/mynews";
 import { timeAgo } from "@/lib/mynews";
 
 /**
@@ -22,7 +22,7 @@ export default function SeoFeed({ posts, heading }: { posts: NewsPost[]; heading
             </div>
             {text && <p className="mn-body" itemProp="articleBody">{text.length > 400 ? text.slice(0, 400) + "…" : text}</p>}
             {p.images[0] && (
-              <div className="mn-imgs n1"><span>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={p.images[0]} alt={`${p.author.name} এর পোস্টের ছবি`} loading="lazy" /></span></div>
+              <div className="mn-imgs n1"><span>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={fileUrl(p.images[0])} alt={`${p.author.name} এর পোস্টের ছবি`} loading="lazy" /></span></div>
             )}
             <p className="mn-stats"><span>👁️ {p.views}</span><span>👍 {p.likes}</span><span>💬 {p.comments}</span>
               <Link href={`/mynews/${p.id}`} className="mn-more ml-auto" itemProp="url">পুরো পোস্ট দেখুন →</Link></p>

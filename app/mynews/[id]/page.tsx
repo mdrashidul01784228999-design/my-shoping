@@ -4,7 +4,7 @@ import PostPage from "@/components/mynews/PostPage";
 import JsonLd from "../../seo/JsonLd";
 import { abs, breadcrumbLd, SITE_NAME } from "../../seo/site";
 import { clip, newsGet } from "@/lib/newsServer";
-import type { NewsPost } from "@/lib/mynews";
+import { fileUrl, type NewsPost } from "@/lib/mynews";
 
 type Props = { params: Promise<{ id: string }> };
 export const revalidate = 60;
@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const text = clip(m.body, 60);
   const title = `${m.author.name} এর পোস্ট${text ? " – " + text : ""}`;
   const description = clip(m.body, 155) || `${m.author.name} মাইনিউজে একটি পোস্ট করেছেন।`;
-  const img = m.images[0] ?? m.author.avatar ?? undefined;
+  const img = fileUrl(m.images[0] ?? m.author.avatar) || undefined;
   return {
     title: { absolute: `${title} | ${SITE_NAME}` }, description,
     alternates: { canonical: `/mynews/${id}` },
@@ -39,7 +39,7 @@ export default async function MyNewsPostPage({ params }: Props) {
       "@context": "https://schema.org", "@type": "SocialMediaPosting", "@id": abs(`/mynews/${id}`), url: abs(`/mynews/${id}`), inLanguage: "bn-BD",
       headline: clip(post.body, 100) || `${post.author.name} এর পোস্ট`, articleBody: post.body ?? undefined, datePublished: post.created_at,
       author: { "@type": "Person", name: post.author.name, url: abs(`/mynews/u/${post.author.id}`) },
-      image: post.images.length ? post.images : undefined,
+      image: post.images.length ? post.images.map(fileUrl) : undefined,
       isPartOf: { "@type": "WebSite", name: SITE_NAME, url: abs("/") },
       interactionStatistic: [
         { "@type": "InteractionCounter", interactionType: "https://schema.org/LikeAction", userInteractionCount: post.likes },

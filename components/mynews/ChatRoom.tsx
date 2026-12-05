@@ -7,7 +7,7 @@ import { useAuth } from "@/components/Providers";
 import { api, del, post, uploadImage } from "@/lib/client";
 import { buzz, play } from "@/lib/mnSound";
 import { toast } from "@/lib/toast";
-import { bn, MSG_REACTIONS, seenText, type ChatMsg, type ChatPage, type NewsAuthorInfo } from "@/lib/mynews";
+import { bn, fileUrl, MSG_REACTIONS, seenText, type ChatMsg, type ChatPage, type NewsAuthorInfo } from "@/lib/mynews";
 import AvDot from "./Presence";
 import SubscribeButton from "./SubscribeButton";
 
@@ -208,7 +208,7 @@ export default function ChatRoom({ uid }: { uid: string }) {
                 {!m.mine && nextSame && <span className="mn-msg-av" />}
                 <div className={`mn-bub ${rxList(m).length ? "has-rx" : ""} ${!m.image && emoOnly(m.body) ? "emo" : ""} ${m.image && !m.body ? "pic-only" : ""}`} onClick={() => setSel(sel === m.id ? null : m.id)} onDoubleClick={() => react(m, "love")} role="button" tabIndex={0} aria-label="রিঅ্যাকশন দিন"
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel(sel === m.id ? null : m.id); } }}>
-                  {m.image && <img src={m.image} alt="পাঠানো ছবি" className="mn-pic" loading="lazy" onClick={(e) => { e.stopPropagation(); setZoom(m.image!); }} />}
+                  {m.image && <img src={fileUrl(m.image)} alt="পাঠানো ছবি" className="mn-pic" loading="lazy" onClick={(e) => { e.stopPropagation(); setZoom(m.image!); }} />}
                   {m.body && <p>{m.body}</p>}
                   {rxList(m).length > 0 && (
                     <span className={`mn-rx ${m.my ? "mine" : ""}`} title={rxList(m).map(([t, c]) => `${MSG_REACTIONS.find((x) => x.type === t)?.emoji ?? ""} ${c}`).join("  ")}>
@@ -245,7 +245,7 @@ export default function ChatRoom({ uid }: { uid: string }) {
 
       {zoom && (
         <div className="mn-zoom" role="dialog" aria-label="ছবি" onClick={() => setZoom(null)}>
-          <img src={zoom} alt="বড় ছবি" />
+          <img src={fileUrl(zoom)} alt="বড় ছবি" />
           <button type="button" aria-label="বন্ধ করুন">✕</button>
         </div>
       )}
@@ -260,7 +260,7 @@ export default function ChatRoom({ uid }: { uid: string }) {
             </div>
           )}
           {tray && (
-            <div className="mn-tray" role="group" aria-label="ইমোজি">
+            <div className="mn-etray" role="group" aria-label="ইমোজি">
               {TRAY.map((e) => <button key={e} type="button" onClick={() => onType(text + e)} aria-label={e}>{e}</button>)}
             </div>
           )}

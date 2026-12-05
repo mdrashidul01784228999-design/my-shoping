@@ -89,3 +89,25 @@ export type NewsPrefs = { show_active: boolean; show_typing: boolean; allow_mess
 
 /** "2026-12" → "ডিসেম্বর ২০২৬" */
 export const monthLabel = (key: string): string => { const [y, m] = key.split("-").map(Number); return new Date(y, (m || 1) - 1, 1).toLocaleDateString("bn-BD", { month: "long", year: "numeric" }); };
+
+/** মাইনিউজের ছবির লিংক — পণ্যের ছবির মতোই: /storage/... → {API}/api/media/... (storage:link ছাড়াও চলে, CORS সহ) */
+const IMG_BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000").replace(/\/$/, "");
+export function fileUrl(u?: string | null): string {
+  const v = (u ?? "").toString().trim();
+  if (!v) return "";
+  if (/^(data:|blob:)/i.test(v)) return v;
+  const base = IMG_BASE.replace(/^https?:\/\//i, "");
+  // 1) /storage/x বা storage/x (relative) 2) যেকোনো হোস্টের .../storage/x যেখানে হোস্ট localhost/LAN/আমাদের API
+  const m =
+    v.match(/^\/?storage\/(.+)$/i) ||
+    v.match(/^(?:https?:)?\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.\d{1,3}\.\d{1,3})(?::\d+)?\/storage\/(.+)$/i) ||
+    (v.replace(/^https?:\/\//i, "").startsWith(base + "/storage/") ? [v, v.replace(/^https?:\/\//i, "").slice(base.length + 9)] : null);
+  if (m) return `${IMG_BASE}/api/media/${m[1]}`;
+  if (/^(?:https?:)?\/\/[^/]+\/api\/media\//i.test(v) || v.startsWith("/api/media/")) {
+    const out = v.startsWith("/") && !v.startsWith("//") ? IMG_BASE + v : v.startsWith("//") ? "https:" + v : v;
+    return /^https:\/\//i.test(IMG_BASE) ? out.replace(/^http:\/\//i, "https://") : out;
+  }
+  let out = v.startsWith("//") ? "https:" + v : /^https?:\/\//i.test(v) ? v : IMG_BASE + (v.startsWith("/") ? v : "/" + v);
+  if (/^https:\/\//i.test(IMG_BASE)) out = out.replace(/^http:\/\//i, "https://"); // https সাইটে http ছবি ব্লক হয়
+  return out;
+}

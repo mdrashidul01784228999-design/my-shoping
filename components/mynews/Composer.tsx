@@ -6,7 +6,7 @@ import Avatar from "@/components/Avatar";
 import { post, uploadImage } from "@/lib/client";
 import type { User } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { bn, type NewsEarn, type NewsPost } from "@/lib/mynews";
+import { bn, fileUrl, type NewsEarn, type NewsPost } from "@/lib/mynews";
 
 /** নতুন পোস্ট (নিচ থেকে ওঠা শীট): লেখা + সর্বোচ্চ ৪টি ছবি। দিনে সীমিত সংখ্যক পোস্ট (ডিফল্ট ২টি) */
 export default function Composer({ me, earn, open, onClose, onPosted }: { me: User | null; earn: NewsEarn | null; open: boolean; onClose: () => void; onPosted: (p: NewsPost) => void }) {
@@ -79,7 +79,7 @@ export default function Composer({ me, earn, open, onClose, onPosted }: { me: Us
                     {imgs.map((u, i) => (
                       <div key={u} className="mn-thumb">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={u} alt={`ছবি ${i + 1}`} />
+                        <img src={fileUrl(u)} alt={`ছবি ${i + 1}`} />
                         <button type="button" aria-label="ছবি সরান" onClick={() => setImgs((a) => a.filter((_, j) => j !== i))}>✕</button>
                       </div>
                     ))}

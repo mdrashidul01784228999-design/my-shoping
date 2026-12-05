@@ -6,7 +6,7 @@ import SeoFeed from "@/components/mynews/SeoFeed";
 import JsonLd from "../../../seo/JsonLd";
 import { abs, breadcrumbLd, SITE_NAME } from "../../../seo/site";
 import { newsGet } from "@/lib/newsServer";
-import type { NewsAuthorInfo, NewsPost } from "@/lib/mynews";
+import { fileUrl, type NewsAuthorInfo, type NewsPost } from "@/lib/mynews";
 
 type Props = { params: Promise<{ uid: string }> };
 export const revalidate = 60;
@@ -23,8 +23,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: { absolute: `${title} | ${SITE_NAME}` }, description,
     alternates: { canonical: `/mynews/u/${a.id}` },
     robots: a.posts > 0 ? { index: true, follow: true } : { index: false, follow: true }, // পোস্ট না থাকলে পাতলা পেজ ইনডেক্স হয় না
-    openGraph: { type: "profile", locale: "bn_BD", siteName: SITE_NAME, title, description, url: abs(`/mynews/u/${a.id}`), images: a.avatar ? [{ url: a.avatar }] : undefined },
-    twitter: { card: "summary", title, description, images: a.avatar ? [a.avatar] : undefined },
+    openGraph: { type: "profile", locale: "bn_BD", siteName: SITE_NAME, title, description, url: abs(`/mynews/u/${a.id}`), images: a.avatar ? [{ url: fileUrl(a.avatar) }] : undefined },
+    twitter: { card: "summary", title, description, images: a.avatar ? [fileUrl(a.avatar)] : undefined },
   };
 }
 
@@ -41,7 +41,7 @@ export default async function MyNewsProfilePage({ params }: Props) {
     {
       "@context": "https://schema.org", "@type": "ProfilePage", url: abs(`/mynews/u/${a.id}`), inLanguage: "bn-BD",
       mainEntity: {
-        "@type": "Person", name: a.name, identifier: a.id, url: abs(`/mynews/u/${a.id}`), image: a.avatar ?? undefined,
+        "@type": "Person", name: a.name, identifier: a.id, url: abs(`/mynews/u/${a.id}`), image: a.avatar ? fileUrl(a.avatar) : undefined,
         interactionStatistic: [{ "@type": "InteractionCounter", interactionType: "https://schema.org/FollowAction", userInteractionCount: a.subscribers }],
       },
     },

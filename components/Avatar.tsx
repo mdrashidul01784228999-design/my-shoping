@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fileUrl } from "@/lib/mynews";
 
 /** প্রোফাইল ছবি (না থাকলে বা লোড না হলে নামের প্রথম অক্ষর) + ভেরিফাইড টিক */
 export function VerifiedBadge({ className = "" }: { className?: string }) {
@@ -12,10 +13,11 @@ export function VerifiedBadge({ className = "" }: { className?: string }) {
 export default function Avatar({ src, name, size = 40 }: { src?: string | null; name?: string | null; size?: number }) {
   const [bad, setBad] = useState(false);
   useEffect(() => { setBad(false); }, [src]); // নতুন ছবি দিলে আবার চেষ্টা করবে
-  const ok = !!src && /^https?:\/\//i.test(src) && !bad;
+  const url = fileUrl(src);
+  const ok = !!url && !bad;
   return ok ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src!} alt={name ?? "প্রোফাইল"} width={size} height={size} loading="lazy" onError={() => setBad(true)} className="shrink-0 rounded-full object-cover ring-1 ring-white/15" style={{ width: size, height: size }} />
+    <img src={url} alt={name ?? "প্রোফাইল"} width={size} height={size} loading="lazy" onError={() => setBad(true)} className="shrink-0 rounded-full object-cover ring-1 ring-white/15" style={{ width: size, height: size }} />
   ) : (
     <span className="grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-violet-600 to-cyan-500 font-bold ring-1 ring-white/15" style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden>
       {(name ?? "M").trim().slice(0, 1).toUpperCase()}
