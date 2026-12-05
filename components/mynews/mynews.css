@@ -561,6 +561,58 @@ html:not([data-fx="off"]) .mn-story .mn-avw > *:first-child { border-radius: 50%
   .mn-imgs { border-radius: .9rem; gap: 4px; }
   .mn-imgs.n1 button { aspect-ratio: 4 / 3; }
   .mn-pic { max-width: min(220px, 70vw); max-height: 260px; }
-  .mn-tabs, .mn-top { overflow-x: auto; scrollbar-width: none; }
+  .mn-tabs { overflow-x: auto; scrollbar-width: none; }
 }
 @media (min-width: 1024px) { .mn-imgs.n1 button { aspect-ratio: 16 / 9; max-height: 520px; } }
+
+
+/* =====================================================================
+   মেসেঞ্জার — পুরো স্ক্রিন + টপ বার ফিক্সড (/mynews/chat ও /mynews/chat/{id})
+   • পেজ নিজে স্ক্রল করে না; শুধু মেসেজের অংশ (.mn-chat-body) ও তালিকা (.mn-lp-list) স্ক্রল হয়
+   • হেডার (টপ বার / চ্যাট হেডার) ও নিচের ইনপুট বার সবসময় জায়গায় থাকে
+   • মোবাইলে চ্যাট খুললে মাইনিউজের টপ বার সরে যায়, চ্যাটের নিজের হেডারই ফিক্সড টপ বার (← নাম ও স্ট্যাটাস)
+   ===================================================================== */
+:root { --mn-topH: calc(3.5rem + env(safe-area-inset-top, 0px)); }
+html.mn-noscroll, html.mn-noscroll body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+
+.mn-app.mn-chatmode { height: var(--mn-vvh, 100dvh); min-height: 0; overflow: hidden; }
+.mn-app.mn-chatmode .mn-top { position: fixed; top: 0; left: 0; right: 0; z-index: 60; height: var(--mn-topH); box-sizing: border-box; }
+.mn-app.mn-chatmode .mn-main { position: fixed; left: 0; right: 0; top: var(--mn-topH); height: calc(var(--mn-vvh, 100dvh) - var(--mn-topH)); padding: 0; margin: 0; max-width: none; overflow: hidden; }
+.mn-app.mn-chatmode .mn-page { height: 100%; animation: none; }
+.mn-app.mn-chatmode .mn-split { height: 100%; max-width: none; margin: 0; gap: 0; }
+.mn-app.mn-chatmode .mn-split-l, .mn-app.mn-chatmode .mn-split-r { height: 100%; min-height: 0; }
+.mn-app.mn-chatmode .mn-split-r { overflow: hidden; }
+
+/* তালিকা: ওপরের অংশ (শিরোনাম + সার্চ) ফিক্সড, নিচে তালিকা স্ক্রল */
+.mn-app.mn-chatmode .mn-split-l { display: flex; flex-direction: column; overflow: hidden; padding: 0; position: static; max-height: none; }
+.mn-app.mn-chatmode .mn-split[data-room="1"] .mn-split-l { display: none; }
+.mn-app.mn-chatmode .mn-split-l .mn-listpane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0; max-width: none; width: 100%; }
+.mn-lp-top { flex: none; display: grid; gap: .55rem; padding: .7rem .8rem .55rem; background: rgba(10,10,22,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--mn-line); }
+.mn-lp-top .mn-ph { margin: 0; }
+.mn-lp-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: .4rem .5rem calc(1rem + env(safe-area-inset-bottom)); }
+
+/* চ্যাট রুম: পুরো উচ্চতা, কোনো গোল কোণা/বাইরের ফাঁক নেই */
+.mn-app.mn-chatmode .mn-split .mn-chat,
+.mn-app.mn-chatmode .mn-chat { height: 100%; max-width: none; margin: 0; border-radius: 0; border-width: 0; box-shadow: none; }
+.mn-app.mn-chatmode .mn-chat-head { flex: none; position: relative; z-index: 3; }
+.mn-app.mn-chatmode .mn-chat-form, .mn-app.mn-chatmode .mn-chat-lock { flex: none; padding-bottom: calc(.55rem + env(safe-area-inset-bottom)); }
+.mn-app.mn-chatmode .mn-chat-empty { height: 100%; border-radius: 0; border-width: 0; background: transparent; }
+.mn-app.mn-chatmode .mn-split-r > .mn-feed { height: 100%; overflow-y: auto; padding: 1rem; }
+
+/* ট্যাবলেট (৭৬৮–১০২৩): একবারে একটি পেন, তালিকা মাঝখানে সীমিত চওড়া */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .mn-app.mn-chatmode .mn-split-l .mn-listpane { max-width: 680px; margin-inline: auto; }
+}
+/* মোবাইল: চ্যাট রুমে মাইনিউজের টপ বার সরে গিয়ে পুরো স্ক্রিন; চ্যাট হেডার ফিক্সড টপ বার */
+@media (max-width: 767px) {
+  .mn-app.mn-chatmode.mn-room .mn-top { display: none; }
+  .mn-app.mn-chatmode.mn-room .mn-main { top: 0; height: var(--mn-vvh, 100dvh); }
+  .mn-app.mn-chatmode.mn-room .mn-chat-head { padding-top: calc(.55rem + env(safe-area-inset-top, 0px)); }
+}
+/* কম্পিউটার (১০২৪+): বাঁয়ে তালিকা + ডানে চ্যাট, দুটোই পুরো উচ্চতা */
+@media (min-width: 1024px) {
+  .mn-app.mn-chatmode .mn-split { grid-template-columns: 360px minmax(0, 1fr); align-items: stretch; }
+  .mn-app.mn-chatmode .mn-split-l, .mn-app.mn-chatmode .mn-split[data-room="1"] .mn-split-l { display: flex; border-right: 1px solid var(--mn-line); }
+  .mn-app.mn-chatmode .mn-split-r, .mn-app.mn-chatmode .mn-split[data-room="1"] .mn-split-r { display: block; }
+}
+@media (min-width: 1280px) { .mn-app.mn-chatmode .mn-split { grid-template-columns: 400px minmax(0, 1fr); } }

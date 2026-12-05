@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import ApiDown from "@/components/ApiDown";
+
 import ProductListing, { type SP } from "@/components/ProductListing";
 import { BrandMark } from "@/components/BrandGrid";
 import ProductCard from "@/components/ProductCard";
-import { getBrands, getCategories, getProducts } from "@/lib/api";
+import { getBrands, getCategories, getProducts, apiReachable } from "@/lib/api";
 import JsonLd from "../../../seo/JsonLd";
 import { abs, CATEGORY_COPY } from "../../../seo/site";
 
@@ -33,7 +35,7 @@ export default async function CategoryPage({ params, searchParams }: { params: P
   const { slug } = await params;
   const sp = await searchParams;
   const c = (await getCategories()).find((x) => x.id === slug);
-  if (!c) notFound();
+  if (!c) { if (await apiReachable()) notFound(); return <ApiDown what="ক্যাটাগরিটি" />; }
   const brandSlug = (Array.isArray(sp.brand) ? sp.brand[0] : sp.brand) ?? "";
   const allBrands = await getBrands(slug);
   const brand = brandSlug ? allBrands.find((b) => b.id === brandSlug) : undefined;

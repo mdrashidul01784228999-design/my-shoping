@@ -9,6 +9,7 @@ import { buzz, play } from "@/lib/mnSound";
 import { toast } from "@/lib/toast";
 import { bn, fileUrl, MSG_REACTIONS, seenText, type ChatMsg, type ChatPage, type NewsAuthorInfo } from "@/lib/mynews";
 import AvDot from "./Presence";
+import Portal from "./Portal";
 import SubscribeButton from "./SubscribeButton";
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("bn-BD", { hour: "numeric", minute: "2-digit" });
@@ -244,10 +245,12 @@ export default function ChatRoom({ uid }: { uid: string }) {
       </div>
 
       {zoom && (
+        <Portal>
         <div className="mn-zoom" role="dialog" aria-label="ছবি" onClick={() => setZoom(null)}>
           <img src={fileUrl(zoom)} alt="বড় ছবি" />
           <button type="button" aria-label="বন্ধ করুন">✕</button>
         </div>
+        </Portal>
       )}
       {err && <p role="alert" className="px-3 pb-1 text-xs text-[var(--red)]">⚠️ {err}</p>}
       {canSend ? (

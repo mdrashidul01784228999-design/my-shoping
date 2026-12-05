@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import ApiDown from "@/components/ApiDown";
+
 import Avatar, { VerifiedBadge } from "@/components/Avatar";
 import { BrandMark } from "@/components/BrandGrid";
 import ProductCard from "@/components/ProductCard";
 import CopyLink from "@/components/CopyLink";
-import { getStore } from "@/lib/api";
+import { getStore, apiReachable } from "@/lib/api";
 import JsonLd from "../../../seo/JsonLd";
 import { abs } from "../../../seo/site";
 
@@ -27,7 +29,7 @@ export default async function StorePage({ params, searchParams }: Props) {
   const sp = await searchParams;
   const brand = (Array.isArray(sp.brand) ? sp.brand[0] : sp.brand) ?? "";
   const d = await getStore(id);
-  if (!d) notFound();
+  if (!d) { if (await apiReachable()) notFound(); return <ApiDown what="স্টোরটি" />; }
   const { store, brands } = d;
   const products = brand ? d.products.filter((p) => p.brand?.id === brand) : d.products;
 

@@ -13,6 +13,8 @@ import Avatar, { Stars, VerifiedBadge } from "@/components/Avatar";
 import { getProduct, getProducts, imgList, taka } from "@/lib/api";
 import { condLabel, digitalLabel } from "@/lib/product";
 import JsonLd from "../../../seo/JsonLd";
+import ApiDown from "@/components/ApiDown";
+import { apiReachable } from "@/lib/api";
 import { abs, CONTACT_PHONE, SHIPPING_FEE, SITE_NAME } from "../../../seo/site";
 
 export const revalidate = 300;
@@ -54,6 +56,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const p = await getProduct((await params).slug);
+  if (p === undefined) { await apiReachable(); return <ApiDown what="পণ্যটি" />; } // API/ডাটাবেস বন্ধ: এরর-স্ক্রিন নয়, ক্যাশও হয় না
   if (!p) notFound();
   const url = abs(`/products/${p.id}`);
   const digital = p.product_type === "digital";

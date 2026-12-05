@@ -42,6 +42,7 @@ export default function ChatList() {
   const shown = (list ?? []).filter((t) => !s || t.name.toLowerCase().includes(s) || t.id.toLowerCase().includes(s));
   return (
     <div className="mn-feed mn-listpane">
+      <div className="mn-lp-top">
       <header className="mn-ph">
         <h1 className="text-2xl font-extrabold">চ্যাটস</h1>
         <p className="muted text-xs">যাদের সাবস্ক্রাইব করেছেন (বা যারা আপনাকে করেছে) তাদের সাথে কথা বলা যায়।</p>
@@ -57,6 +58,8 @@ export default function ChatList() {
         </div>
       )}
       <input className="mn-in" value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 নাম বা আইডি খুঁজুন…" aria-label="মেসেজ খুঁজুন" />
+      </div>
+      <div className="mn-lp-list">
       {list === null && <><div className="mn-skel !h-20" /><div className="mn-skel !h-20" /></>}
       {list !== null && shown.length === 0 && (
         <div className="mn-empty"><span className="text-4xl">🔔</span>
@@ -71,13 +74,14 @@ export default function ChatList() {
               <AvDot online={t.online}><span className="mn-av3d"><Avatar src={t.avatar} name={t.name} size={50} /></span></AvDot>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5"><b className="truncate">{t.name}</b>{t.verified && <VerifiedBadge />}</span>
-                <span className={`mn-thread-last ${t.typing ? "typing" : ""}`}>{t.typing ? "✍️ লিখছে…" : t.last ? `${t.last.mine ? "আপনি: " : ""}${t.last.body}${" · "}${timeAgo(t.last.at)}` : `👋 ${seenText(t.online, t.last_seen)}`}</span>
+                <span className={`mn-thread-last ${t.typing ? "typing" : ""}`}>{t.typing ? "✍️ লিখছে…" : t.last ? `${t.last.mine ? "আপনি: " : ""}${t.last.body || "📷 ছবি"}${" · "}${timeAgo(t.last.at)}` : `👋 ${seenText(t.online, t.last_seen)}`}</span>
               </span>
               {t.unread > 0 && <span className="mn-unread-dot" aria-label={`${bn(t.unread)}টি না-পড়া`} />}
             </Link>
           </li>
         ))}
       </ul>
+      </div>
     </div>
   );
 }

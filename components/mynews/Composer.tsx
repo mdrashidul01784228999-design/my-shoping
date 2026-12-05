@@ -6,6 +6,7 @@ import Avatar from "@/components/Avatar";
 import { post, uploadImage } from "@/lib/client";
 import type { User } from "@/lib/format";
 import { toast } from "@/lib/toast";
+import Portal from "./Portal";
 import { bn, fileUrl, type NewsEarn, type NewsPost } from "@/lib/mynews";
 
 /** নতুন পোস্ট (নিচ থেকে ওঠা শীট): লেখা + সর্বোচ্চ ৪টি ছবি। দিনে সীমিত সংখ্যক পোস্ট (ডিফল্ট ২টি) */
@@ -54,6 +55,7 @@ export default function Composer({ me, earn, open, onClose, onPosted }: { me: Us
   };
 
   return (
+    <Portal>
     <div className="mn-modal" role="dialog" aria-modal="true" aria-label="নতুন পোস্ট" onClick={onClose}>
       <div className="mn-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="mn-grab" aria-hidden />
@@ -100,5 +102,6 @@ export default function Composer({ me, earn, open, onClose, onPosted }: { me: Us
         )}
       </div>
     </div>
+    </Portal>
   );
 }

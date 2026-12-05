@@ -9,6 +9,7 @@ import { api, del, post as postApi, put } from "@/lib/client";
 import { buzz, play } from "@/lib/mnSound";
 import type { User } from "@/lib/format";
 import { toast } from "@/lib/toast";
+import Portal from "./Portal";
 import { bn, fileUrl, hueOf, REACTIONS, reactionOf, timeAgo, topReactions, type NewsAuthor, type NewsPost, type NewsShared, type ReactionKey } from "@/lib/mynews";
 import CommentsPanel from "./CommentsPanel";
 import SubscribeButton from "./SubscribeButton";
@@ -106,6 +107,26 @@ function PostCard({ post, me, onPatch, onDelete, onShared, onAuthor, startOpen =
     return () => document.removeEventListener("pointerdown", f);
   }, [tray, post.id]);
 
+  // পোস্টের মেনু: বাইরে ট্যাপ করলে বন্ধ (কার্ডে backdrop-filter থাকায় fixed ব্যাকড্রপ কাজ করত না)
+  useEffect(() => {
+    if (!menu) return;
+    const f = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest?.(`[data-pm="${post.id}"]`)) setMenu(false); };
+    document.addEventListener("pointerdown", f);
+    return () => document.removeEventListener("pointerdown", f);
+  }, [menu, post.id]);
+
+  // ছবির লাইটবক্স: Esc দিয়ে বন্ধ, ← → দিয়ে ছবি বদল
+  useEffect(() => {
+    if (!box) return;
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setBox(null);
+      else if (e.key === "ArrowRight") setBox((b) => b && { ...b, i: (b.i + 1) % b.list.length });
+      else if (e.key === "ArrowLeft") setBox((b) => b && { ...b, i: (b.i + b.list.length - 1) % b.list.length });
+    };
+    document.addEventListener("keydown", k);
+    return () => document.removeEventListener("keydown", k);
+  }, [box]);
+
   const move = (e: React.PointerEvent<HTMLElement>) => {
     if (e.pointerType !== "mouse" || open) return;
     const el = ref.current; if (!el) return;
@@ -172,11 +193,10 @@ function PostCard({ post, me, onPatch, onDelete, onShared, onAuthor, startOpen =
     <article ref={ref} onPointerMove={move} onPointerLeave={leave} className="mn-card" style={{ "--h": hue } as React.CSSProperties} aria-label={`${post.author.name} এর পোস্ট`}>
       <div className="flex items-start justify-between gap-2">
         <div className="mn-pop min-w-0 flex-1"><Who a={post.author} me={me} onAuthor={onAuthor} sub={timeAgo(post.created_at) + (post.shared ? " · শেয়ার করেছেন" : "")} /></div>
-        <div className="relative">
+        <div className="relative" data-pm={post.id}>
           <button type="button" className="mn-x" aria-haspopup="menu" aria-expanded={menu} aria-label="পোস্টের মেনু" onClick={() => setMenu((m) => !m)}>⋯</button>
           {menu && (
             <>
-              <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} aria-hidden />
               <div role="menu" className="mn-pop-menu">
                 {post.mine && <button role="menuitem" onClick={() => { setEdit(post.body ?? ""); setMenu(false); }}>✏️ এডিট করুন</button>}
                 {post.mine && <button role="menuitem" onClick={() => { setMenu(false); showViewers(); }}>👁️ কারা দেখেছে</button>}
@@ -273,9 +293,10 @@ function PostCard({ post, me, onPatch, onDelete, onShared, onAuthor, startOpen =
       {open && <CommentsPanel postId={post.id} me={me} focus={!startOpen} onTotal={(n) => onPatch(post.id, { comments: n })} />}
 
       {box && (
+        <Portal>
         <div className="mn-modal mn-modal-dark" role="dialog" aria-modal="true" aria-label="ছবি" onClick={() => setBox(null)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={fileUrl(box.list[box.i])} alt={`ছবি ${box.i + 1}`} className="max-h-[88vh] max-w-full rounded-2xl object-contain" onClick={(e) => e.stopPropagation()} />
+          <img src={fileUrl(box.list[box.i])} alt={`ছবি ${box.i + 1}`} className="max-h-[88dvh] max-w-full rounded-2xl object-contain" onClick={(e) => e.stopPropagation()} />
           {box.list.length > 1 && (
             <div className="absolute bottom-6 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
               <button className="mn-btn mn-btn-sm" onClick={() => setBox((b) => b && { ...b, i: (b.i + b.list.length - 1) % b.list.length })}>◀</button>
@@ -284,9 +305,11 @@ function PostCard({ post, me, onPatch, onDelete, onShared, onAuthor, startOpen =
             </div>
           )}
         </div>
+        </Portal>
       )}
 
       {viewers && (
+        <Portal>
         <div className="mn-modal" role="dialog" aria-modal="true" aria-label="কারা দেখেছে" onClick={() => setViewers(null)}>
           <div className="mn-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="mn-grab" aria-hidden />
@@ -300,6 +323,7 @@ function PostCard({ post, me, onPatch, onDelete, onShared, onAuthor, startOpen =
             {viewers.guests > 0 && <p className="muted mt-3 text-xs">+ {bn(viewers.guests)} জন অতিথি (লগইন ছাড়া)</p>}
           </div>
         </div>
+        </Portal>
       )}
     </article>
   );

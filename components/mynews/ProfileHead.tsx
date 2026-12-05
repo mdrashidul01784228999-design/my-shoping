@@ -17,7 +17,8 @@ export default function ProfileHead({ id, me, sync }: { id: string; me: User | n
 
   useEffect(() => {
     let off = false;
-    const load = () => api<NewsAuthorInfo>(`/news/author/${id}`, { silent: true }).then((r) => { if (!off) setA(r); }).catch(() => { if (!off) setErr(true); });
+    setErr(false); // অন্য প্রোফাইলে গেলে আগের "পাওয়া যায়নি" মুছে যায়
+    const load = () => api<NewsAuthorInfo>(`/news/author/${id}`, { silent: true }).then((r) => { if (!off) { setA(r); setErr(false); } }).catch(() => { if (!off) setErr(true); });
     load();
     const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 20000);
     return () => { off = true; clearInterval(t); };

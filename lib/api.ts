@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { unstable_noStore as noStore } from "next/cache";
 
 /** সার্ভার-সাইড (SSR) ডেটা ফেচ — Google ক্রল করার সময় সম্পূর্ণ HTML পায় */
 const BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000").replace(/\/$/, "");
@@ -15,6 +16,16 @@ async function get<T>(path: string, revalidate = 300): Promise<T | null> {
   } catch {
     return null; // API বন্ধ থাকলেও পেজ ভাঙবে না
   }
+}
+
+/** API/ডাটাবেস চালু আছে কি? — ডেটা না পেলে "৪০৪" নাকি "সার্ভার বন্ধ" তা আলাদা করতে। বন্ধ হলে ওই রেন্ডার ক্যাশ হয় না (ভুল ৪০৪ আটকে থাকবে না) */
+export async function apiReachable(): Promise<boolean> {
+  try {
+    const r = await fetch(`${BASE}/api/categories`, { cache: "no-store", signal: AbortSignal.timeout(3000), headers: { Accept: "application/json" } });
+    if (r.ok) return true;
+  } catch { /* নিচে noStore */ }
+  noStore();
+  return false;
 }
 
 export const getShops = cache(async () => (await get<{ shops: Shop[] }>("/shops"))?.shops ?? []);
@@ -39,8 +50,8 @@ export type Page = { products: Product[]; meta: { page: number; last_page: numbe
 /** ফিল্টার/সার্চ/সর্টসহ পেজিনেটেড পণ্য তালিকা */
 export const getProductsPage = async (qs: string): Promise<Page> =>
   (await get<Page>(`/products?${qs}`, 60)) ?? { products: [], meta: { page: 1, last_page: 1, total: 0 } };
-/** পণ্যের পেজ: শুধু আসল 404 হলে null (→ "পাওয়া যায়নি"); API বন্ধ/৫০০ হলে এরর ছোঁড়ে — যাতে ভুল ৪০৪ ক্যাশ না হয় */
-export const getProduct = cache(async (slug: string): Promise<Product | null> => {
+/** পণ্যের পেজ: শুধু আসল 404 হলে null (→ "পাওয়া যায়নি"); API/ডাটাবেস বন্ধ বা ৫০০ হলে undefined (→ বন্ধ-অবস্থার কার্ড, ক্যাশ হয় না) */
+export const getProduct = cache(async (slug: string): Promise<Product | null | undefined> => {
   let res: Response | undefined;
   for (let i = 0; i < 3 && !res; i++) { // ধীর/একসাথে বেশি রিকোয়েস্টে ফেইল করলে ৩ বার চেষ্টা
     try {
@@ -51,9 +62,9 @@ export const getProduct = cache(async (slug: string): Promise<Product | null> =>
   }
   // বিল্ডের সময় API না পেলে বিল্ড ভাঙবে না (পেজ পরে ৫ মিনিটের মধ্যে নিজে আপডেট হবে); চালু সাইটে আগের মতোই এরর
   if (!res && process.env.NEXT_PHASE === "phase-production-build") return null;
-  if (!res) throw new Error("API সার্ভারের সাথে যোগাযোগ করা যাচ্ছে না — NEXT_PUBLIC_API_BASE ও Laravel সার্ভার দেখুন");
+  if (!res) return undefined; // API বন্ধ — এরর নয়, পেজ বন্ধ-অবস্থার কার্ড দেখাবে
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`API এরর (${res.status})`);
+  if (!res.ok) return undefined; // ৫০০ (যেমন ডাটাবেস বন্ধ) — ভুল "পাওয়া যায়নি" নয়
   return (await res.json()) as Product;
 });
 export type SitemapData = {

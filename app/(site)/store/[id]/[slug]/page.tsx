@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getLanding } from "@/lib/api";
+import ApiDown from "@/components/ApiDown";
+
+import { getLanding, apiReachable } from "@/lib/api";
 import LandingPage, { generateMetadata as lpMeta } from "@/app/lp/[slug]/page";
 
 export const revalidate = 15;
@@ -22,6 +24,6 @@ export async function generateMetadata(p: Props): Promise<Metadata> {
 
 export default async function UserLandingPage(p: Props) {
   const slug = await owns(p);
-  if (!slug) notFound();
+  if (!slug) { if (await apiReachable()) notFound(); return <ApiDown what="পেজটি" />; }
   return LandingPage({ params: Promise.resolve({ slug }) });
 }

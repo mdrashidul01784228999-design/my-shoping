@@ -62,6 +62,7 @@ export default function MnShell({ children }: { children: React.ReactNode }) {
   const me = user ?? null;
   const path = usePathname();
   const inRoom = /^\/mynews\/chat\/[^/]+/.test(path ?? "");
+  const chatMode = /^\/mynews\/chat(\/|$)/.test(path ?? ""); // মেসেঞ্জার: পুরো স্ক্রিন, টপ বার ফিক্সড, পেজ স্ক্রল বন্ধ
   const unread = useUnread(!!me, inRoom);
   const [snd, setSnd] = useState(true);
 
@@ -76,6 +77,22 @@ export default function MnShell({ children }: { children: React.ReactNode }) {
     root.style.overscrollBehaviorY = "none";
     return () => { window.removeEventListener("pointerdown", u); window.removeEventListener("mn:sound", sync); root.style.overscrollBehaviorY = prev; };
   }, []);
+  // মেসেঞ্জারে পুরো স্ক্রিন: পেজ স্ক্রল বন্ধ + কিবোর্ড খুললেও উচ্চতা ঠিক (visualViewport) — শুধু চ্যাটের ভেতরের অংশ স্ক্রল হয়
+  useEffect(() => {
+    if (!chatMode) return;
+    const root = document.documentElement, vv = window.visualViewport;
+    root.classList.add("mn-noscroll");
+    const set = () => {
+      root.style.setProperty("--mn-vvh", `${Math.round(vv ? vv.height : window.innerHeight)}px`);
+      if (vv && vv.offsetTop > 0) window.scrollTo(0, 0);
+    };
+    set();
+    vv?.addEventListener("resize", set); vv?.addEventListener("scroll", set); window.addEventListener("resize", set);
+    return () => {
+      vv?.removeEventListener("resize", set); vv?.removeEventListener("scroll", set); window.removeEventListener("resize", set);
+      root.classList.remove("mn-noscroll"); root.style.removeProperty("--mn-vvh");
+    };
+  }, [chatMode]);
   const toggleSound = () => { const v = !snd; setSoundOn(v); setSnd(v); if (v) { unlockSound(); play("notify"); } };
 
   useEffect(() => {
@@ -92,7 +109,7 @@ export default function MnShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className={`mn-app ${inRoom ? "mn-room" : ""}`}>
+    <div className={`mn-app ${inRoom ? "mn-room" : ""} ${chatMode ? "mn-chatmode" : ""}`}>
       <div className="mn-bg" aria-hidden><i className="o1" /><i className="o2" /><i className="o3" /><i className="grid" /></div>
 
       <header className="mn-top">
@@ -111,7 +128,7 @@ export default function MnShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <main className="mn-main">{children}</main>
-      {!inRoom && <Suspense fallback={null}><Tabs bottom /></Suspense>}
+      {!chatMode && <Suspense fallback={null}><Tabs bottom /></Suspense>}
 
       {menu && me && (
         <div className="mn-modal" role="dialog" aria-modal="true" aria-label="আমার মেনু" onClick={() => setMenu(false)}>

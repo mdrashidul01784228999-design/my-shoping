@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { ROUTES, SITE_URL } from './seo';
+import { ROUTES, SITE_URL } from '../../babull/seo';
 
 // /sitemap.xml নিজে থেকেই তৈরি হবে
 export default function sitemap(): MetadataRoute.Sitemap {

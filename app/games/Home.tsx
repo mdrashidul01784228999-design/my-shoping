@@ -426,6 +426,7 @@ function GCoinIcon({ className = "w-5 h-5" }: { className?: string }) {
 function TiltCard({ cat, index }: { cat: Category; index: number }) {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLAnchorElement>(null);
   const [imgFailed, setImgFailed] = useState(false);
 
   const mx = useMotionValue(0);
@@ -435,17 +436,19 @@ function TiltCard({ cat, index }: { cat: Category; index: number }) {
   const rotateY = useSpring(useTransform(mx, [-0.5, 0.5], [-13, 13]), spring);
   const gx = useTransform(mx, [-0.5, 0.5], [0, 100]);
   const gy = useTransform(my, [-0.5, 0.5], [0, 100]);
-  const glare = useMotionTemplate`radial-gradient(420px circle at ${gx}% ${gy}%, rgba(255,255,255,0.22), transparent 55%)`;
+  const glare = useMotionTemplate`radial-gradient(320px circle at ${gx}% ${gy}%, rgba(255,255,255,0.16), transparent 60%)`;
   const floorX = useTransform(mx, [-0.5, 0.5], [18, -18]);
   // মাউসের উল্টো দিকে সরে যাওয়া রিয়েল ড্রপ-শ্যাডো
   const shX = useSpring(useTransform(mx, [-0.5, 0.5], [34, -34]), spring);
   const shY = useSpring(useTransform(my, [-0.5, 0.5], [22, 58]), spring);
 
   const onMove = (e: React.PointerEvent) => {
-    if (reduce || e.pointerType === "touch" || !ref.current) return;
-    const r = ref.current.getBoundingClientRect();
-    mx.set((e.clientX - r.left) / r.width - 0.5);
-    my.set((e.clientY - r.top) / r.height - 0.5);
+    if (reduce || e.pointerType === "touch" || !ref.current || !anchorRef.current) return;
+    // ঘোরা কার্ডের নিজের rect নেওয়া হয় না (ঘুরলে rect বদলায় → কাঁপুনি); স্থির <a> থেকে অবস্থান, কার্ডের layout মাপ থেকে সাইজ
+    const r = anchorRef.current.getBoundingClientRect();
+    const w = ref.current.offsetWidth || r.width, h = ref.current.offsetHeight || r.height;
+    mx.set(Math.max(-0.5, Math.min(0.5, (e.clientX - r.left) / w - 0.5)));
+    my.set(Math.max(-0.5, Math.min(0.5, (e.clientY - r.top) / h - 0.5)));
   };
   const onLeave = () => {
     mx.set(0);
@@ -457,12 +460,12 @@ function TiltCard({ cat, index }: { cat: Category; index: number }) {
 
   return (
     <motion.article
-      layout={!reduce}
       variants={cardVariants}
       className="group [perspective:1400px]"
       style={neonVar}
     >
       <Link
+        ref={anchorRef}
         href={cat.link}
         aria-label={`${cat.title} - এক্সপ্লোর করুন`}
         className="block rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-300"
@@ -479,7 +482,7 @@ function TiltCard({ cat, index }: { cat: Category; index: number }) {
             rotateY,
             transformStyle: "preserve-3d",
           }}
-          className="relative h-[240px] sm:h-[290px] md:h-[350px] rounded-2xl sm:rounded-[28px] md:rounded-[32px]"
+          className="relative h-[240px] sm:h-[290px] md:h-[350px] rounded-2xl sm:rounded-[28px] md:rounded-[32px] will-change-transform"
         >
           {/* ৩ডি ড্রপ-শ্যাডো: কার্ডের পেছনে, মাউসের উল্টো দিকে সরে */}
           <motion.div
@@ -491,11 +494,11 @@ function TiltCard({ cat, index }: { cat: Category; index: number }) {
               background: "rgba(0,0,0,0.85)",
               boxShadow: `0 0 60px 10px rgba(${cat.glow},0.35)`,
             }}
-            className="absolute inset-3 sm:inset-4 rounded-[inherit] blur-2xl opacity-70 group-hover:opacity-100 transition-opacity duration-300"
+            className="tc-layer absolute inset-3 sm:inset-4 rounded-[inherit] blur-2xl opacity-70 group-hover:opacity-100 transition-opacity duration-300"
           />
 
           {/* ৩ডি পুরুত্ব: একটার পেছনে একটা লেয়ার (কার্ডের এজ) */}
-          {[1, 2, 3, 4].map((n) => (
+          {[1, 2, 3].map((n) => (
             <div
               key={n}
               aria-hidden
@@ -504,20 +507,22 @@ function TiltCard({ cat, index }: { cat: Category; index: number }) {
                 background: `linear-gradient(160deg, rgba(${cat.glow},${0.35 - n * 0.06}), #05040a 70%)`,
                 borderColor: `rgba(${cat.glow},${0.45 - n * 0.08})`,
               }}
-              className="absolute inset-0 rounded-[inherit] border"
+              className="tc-layer absolute inset-0 rounded-[inherit] border"
             />
           ))}
 
           {/* নিয়ন গ্লো (ব্লার) */}
           <div
             aria-hidden
-            className="neon-ring absolute -inset-[2px] rounded-[inherit] blur-md opacity-60 group-hover:opacity-100 transition-opacity duration-300"
+            className="neon-glow tc-layer absolute -inset-[2px] rounded-[inherit] blur-md opacity-60 group-hover:opacity-100 transition-opacity duration-300"
           />
           {/* ঘুরতে থাকা নিয়ন বর্ডার */}
           <div
             aria-hidden
-            className="neon-ring absolute -inset-[2px] rounded-[inherit]"
-          />
+            className="neon-ring absolute -inset-[2px] rounded-[inherit] overflow-hidden"
+          >
+            <span className="neon-spin" />
+          </div>
 
           {/* কার্ডের ভেতরের অংশ */}
           <div
@@ -548,7 +553,7 @@ function TiltCard({ cat, index }: { cat: Category; index: number }) {
                   src={resolveImg(cat.img)}
                   alt={`${cat.title} - প্রিমিয়াম পোর্টাল ক্যাটাগরি`}
                   fill
-                  quality={100}
+                  quality={80}
                   sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 25vw"
                   priority={index < 4}
                   onError={() => setImgFailed(true)}
@@ -574,13 +579,13 @@ function TiltCard({ cat, index }: { cat: Category; index: number }) {
 
             {/* স্ক্যানলাইন (শুধু গেম কার্ডে) */}
             {isGame && (
-              <div className="scanlines absolute inset-0 z-10 pointer-events-none opacity-30 mix-blend-overlay" />
+              <div className="scanlines absolute inset-0 z-10 pointer-events-none opacity-20" />
             )}
 
             {/* মাউসের সাথে চলা আলোর ঝলক */}
             <motion.div
               style={{ background: glare }}
-              className="absolute inset-0 z-20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 mix-blend-soft-light pointer-events-none"
+              className="absolute inset-0 z-20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
             />
             {/* শাইন সোয়াইপ */}
             <div className="absolute inset-0 z-20 w-[200%] -skew-x-12 -translate-x-[150%] group-hover:translate-x-[150%] bg-gradient-to-r from-transparent via-white/10 to-transparent transition-transform duration-[1100ms] ease-out pointer-events-none" />
@@ -602,13 +607,11 @@ function TiltCard({ cat, index }: { cat: Category; index: number }) {
                 <span />
               )}
               {cat.reward ? (
-                <motion.span
-                  animate={reduce ? undefined : { scale: [1, 1.07, 1] }}
-                  transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut", delay: (index % 4) * 0.3 }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 border border-amber-300/60 text-[10px] sm:text-xs font-extrabold text-amber-200 backdrop-blur-md shadow-[0_0_14px_rgba(251,191,36,0.55)]"
+                <span
+                  className="pulse-soft inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/75 border border-amber-300/60 text-[10px] sm:text-xs font-extrabold text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.55)]"
                 >
                   <GCoinIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />+{cat.reward}
-                </motion.span>
+                </span>
               ) : null}
             </div>
 
@@ -617,17 +620,15 @@ function TiltCard({ cat, index }: { cat: Category; index: number }) {
               style={{ transform: "translateZ(50px)" }}
               className="absolute inset-0 z-30 flex flex-col justify-end p-3.5 sm:p-6 md:p-7"
             >
-              <motion.div
-                animate={reduce ? undefined : { y: [0, -6, 0] }}
-                transition={{ duration: 4 + (index % 3), repeat: Infinity, ease: "easeInOut" }}
+              <div
                 style={{
                   boxShadow: `0 0 18px rgba(${cat.glow},0.7), 0 12px 24px -6px rgba(${cat.glow},0.55)`,
                   borderColor: `rgba(${cat.glow},0.7)`,
                 }}
-                className="w-9 h-9 sm:w-12 sm:h-12 md:w-14 md:h-14 mb-2 sm:mb-4 flex items-center justify-center rounded-xl sm:rounded-2xl bg-black/40 border backdrop-blur-md"
+                className="float-soft w-9 h-9 sm:w-12 sm:h-12 md:w-14 md:h-14 mb-2 sm:mb-4 flex items-center justify-center rounded-xl sm:rounded-2xl bg-black/60 border"
               >
                 {cat.icon}
-              </motion.div>
+              </div>
 
               <h2
                 className="text-[15px] sm:text-xl md:text-2xl font-bold text-white leading-snug line-clamp-2"
@@ -749,8 +750,9 @@ export default function AllCategorySection() {
       className={`${bangla.className} relative min-h-screen flex flex-col items-center py-4 sm:py-6 md:py-12 px-3 sm:px-6 md:px-8 bg-[#050407] overflow-hidden text-white`}
     >
       <style>{`
-        @property --ang { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
-        @keyframes ringSpin { to { --ang: 360deg; } }
+        @keyframes ringSpin { to { transform: translate(-50%,-50%) rotate(360deg); } }
+        @keyframes pulseSoft { 0%,100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+        @keyframes floatSoft { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
         @keyframes goldShimmer { to { background-position: 200% center; } }
         @keyframes orbFloat { 0%,100% { transform: translate3d(0,0,0) scale(1);} 50% { transform: translate3d(40px,-30px,0) scale(1.12);} }
         @keyframes neonFlicker { 0%,19%,21%,60%,100% { opacity:1 } 20%,22%,62% { opacity:.55 } }
@@ -758,16 +760,26 @@ export default function AllCategorySection() {
 
         .gold-text { background: linear-gradient(100deg,#fff7d6 0%,#f5c542 25%,#fff 50%,#e8b04a 75%,#fff7d6 100%); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: goldShimmer 6s linear infinite; }
 
-        .neon-ring {
-          background: conic-gradient(from var(--ang), rgba(var(--g),0.15) 0%, rgba(var(--g),1) 18%, #fff 24%, rgba(var(--g),0.15) 40%, rgba(var(--g),0.15) 60%, rgba(var(--g),1) 78%, rgba(var(--g),0.15) 100%);
-          animation: ringSpin 5s linear infinite;
+        /* নিয়ন রিং: কনিক গ্রেডিয়েন্ট স্থির, শুধু transform ঘোরে (GPU) — হোভারে চলে, নইলে থেমে থাকে */
+        .neon-conic, .neon-glow, .neon-spin { background: conic-gradient(from 0deg, rgba(var(--g),0.15) 0%, rgba(var(--g),1) 18%, #fff 24%, rgba(var(--g),0.15) 40%, rgba(var(--g),0.15) 60%, rgba(var(--g),1) 78%, rgba(var(--g),0.15) 100%); }
+        .neon-glow { background: conic-gradient(from 40deg, rgba(var(--g),0.15) 0%, rgba(var(--g),1) 18%, rgba(var(--g),0.5) 24%, rgba(var(--g),0.15) 40%, rgba(var(--g),0.15) 60%, rgba(var(--g),1) 78%, rgba(var(--g),0.15) 100%); }
+        .neon-spin { position: absolute; left: 50%; top: 50%; width: 220%; aspect-ratio: 1 / 1; transform: translate(-50%,-50%) rotate(0deg); animation: ringSpin 5s linear infinite; animation-play-state: paused; will-change: transform; }
+        .group:hover .neon-spin, .group:focus-within .neon-spin { animation-play-state: running; }
+        @media (hover: hover) {
+          .group:hover .pulse-soft { animation: pulseSoft 1.8s ease-in-out infinite; }
+          .group:hover .float-soft { animation: floatSoft 2.6s ease-in-out infinite; }
+          .group:hover .neon-badge { animation: neonFlicker 4s linear infinite; }
         }
-        .neon-badge { animation: neonFlicker 4s linear infinite; }
-        .scanlines { background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.18) 0 1px, transparent 1px 4px); animation: scan 1.2s linear infinite; }
+        .neon-badge { animation: none; }
+        .scanlines { background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.18) 0 1px, transparent 1px 4px); }
+        /* টাচ ডিভাইসে ৩ডি এজ/ড্রপ-শ্যাডো ও ভারী ব্লার বন্ধ — স্ক্রল স্মুথ থাকে */
+        @media (hover: none), (pointer: coarse) { .tc-layer { display: none; } }
+        @media (max-width: 767px) { .orb { animation: none !important; filter: blur(60px) !important; } }
+        .orb { will-change: transform; }
         .neon-title { text-shadow: 0 0 10px rgba(245,158,11,0.5), 0 0 30px rgba(245,158,11,0.25); }
 
         @media (prefers-reduced-motion: reduce) {
-          .gold-text, .orb, .neon-ring, .neon-badge, .scanlines { animation: none !important; }
+          .gold-text, .orb, .neon-spin, .neon-badge, .scanlines, .pulse-soft, .float-soft { animation: none !important; }
         }
       `}</style>
 

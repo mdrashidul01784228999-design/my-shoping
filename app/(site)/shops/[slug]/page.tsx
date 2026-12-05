@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import ApiDown from "@/components/ApiDown";
+
 import ProductCard from "@/components/ProductCard";
-import { getShop, getShops } from "@/lib/api";
+import { getShop, getShops, apiReachable } from "@/lib/api";
 import JsonLd from "../../../seo/JsonLd";
 import { abs } from "../../../seo/site";
 
@@ -19,7 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ShopPage({ params }: { params: Promise<{ slug: string }> }) {
   const shop = await getShop((await params).slug);
-  if (!shop) notFound();
+  if (!shop) { if (await apiReachable()) notFound(); return <ApiDown what="দোকানটি" />; }
   return (
     <>
       <JsonLd data={{

@@ -46,6 +46,7 @@ export default function Feed({ forUser }: { forUser?: string }) {
   const top = useRef(0);
   const sentinel = useRef<HTMLDivElement>(null);
   const postsRef = useRef<NewsPost[]>([]);
+  const gen = useRef(0); // ট্যাব/সার্চ বদলালে আগের ধীর রেসপন্স ফেলে দিতে
   postsRef.current = posts;
 
   // সার্চ বক্স: টাইপ থামলে ০.৪ সেকেন্ড পর খোঁজে
@@ -71,11 +72,13 @@ export default function Feed({ forUser }: { forUser?: string }) {
 
   const reload = useCallback(async () => {
     if (blocked) { setPosts([]); setNext(null); setLoading(false); return; }
+    const my = ++gen.current;
     setLoading(true); setErr(""); setFresh(0);
     try {
       const r = await api<Page>(`/news?${base}`, { silent: true });
+      if (my !== gen.current) return;
       setPosts(r.posts); setNext(r.next); top.current = r.posts[0]?.id ?? 0;
-    } catch (e) { setErr((e as Error).message); } finally { setLoading(false); }
+    } catch (e) { if (my === gen.current) setErr((e as Error).message); } finally { if (my === gen.current) setLoading(false); }
   }, [base, blocked]);
 
   useEffect(() => { reload(); }, [reload]);
@@ -83,8 +86,10 @@ export default function Feed({ forUser }: { forUser?: string }) {
   const loadMore = useCallback(async () => {
     if (!next || moreBusy) return;
     setMoreBusy(true);
+    const my = gen.current;
     try {
       const r = await api<Page>(`/news?${base}&cursor=${next}`, { silent: true });
+      if (my !== gen.current) return;
       setPosts((p) => [...p, ...r.posts.filter((x) => !p.some((y) => y.id === x.id))]); setNext(r.next);
     } catch { /* আবার চেষ্টা বাটন আছে */ } finally { setMoreBusy(false); }
   }, [next, moreBusy, base]);

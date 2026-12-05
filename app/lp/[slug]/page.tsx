@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import ApiDown from "@/components/ApiDown";
+
 import { BrandMark } from "@/components/BrandGrid";
 import Gallery from "@/components/Gallery";
 import Tilt from "@/components/Tilt";
@@ -12,7 +14,7 @@ import { resolveDesign, resolveShape, resolveTheme, themeStyle } from "@/lib/lan
 import { VerifiedBadge } from "@/components/Avatar";
 import JsonLd from "../../seo/JsonLd";
 import { abs, SITE_NAME } from "../../seo/site";
-import { getLanding, imgList, taka } from "@/lib/api";
+import { getLanding, imgList, taka, apiReachable } from "@/lib/api";
 import { fallbackImg } from "@/lib/product";
 import OrderForm from "./OrderForm";
 
@@ -34,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function LandingPage({ params }: Props) {
   const { slug } = await params;
   const d = await getLanding(slug);
-  if (!d) notFound();
+  if (!d) { if (await apiReachable()) notFound(); return <ApiDown what="পেজটি" />; }
   const { landing: L, product: p, seller, shipping } = d;
   const th = resolveTheme(L.theme, L.color);
   const c = th.a;

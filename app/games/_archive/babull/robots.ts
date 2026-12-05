@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { SITE_URL } from './seo';
+import { SITE_URL } from '../../babull/seo';
 
 // /robots.txt নিজে থেকেই তৈরি হবে
 export default function robots(): MetadataRoute.Robots {
