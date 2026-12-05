@@ -1,0 +1,7 @@
+1) এই ফোল্ডারের app, components, lib, public, .env.local আপনার প্রজেক্টের রুটে (যেখানে package.json) Replace করে কপি করুন।
+2) মুছুন: app/page.tsx (ডিফল্ট পেজ) — না মুছলে "two parallel pages" error।
+3) npm install three axios
+   npm install -D @types/three
+4) tsconfig.json এ থাকতে হবে: "paths": { "@/*": ["./*"] }
+5) rm -rf .next   (Windows: rmdir /s /q .next)
+6) npm run dev
