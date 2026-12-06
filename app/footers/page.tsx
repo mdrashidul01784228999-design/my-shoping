@@ -20,6 +20,7 @@ import {
   FaArrowRight,
 } from "react-icons/fa";
 import { Hind_Siliguri, Noto_Serif_Bengali } from "@/lib/fonts";
+import { SHOW_FACEBOOK } from "@/lib/features";
 
 const sans = Hind_Siliguri({ subsets: ["bengali", "latin"], weight: ["400", "500", "600", "700"] });
 const serif = Noto_Serif_Bengali({ subsets: ["bengali", "latin"], weight: ["600", "800"] });
@@ -38,7 +39,7 @@ const links = [
 ];
 
 const socials = [
-  { href: "https://facebook.com/", label: "Facebook", icon: FaFacebookF, grad: "from-sky-400 to-blue-600" },
+  ...(SHOW_FACEBOOK ? [{ href: "https://facebook.com/", label: "Facebook", icon: FaFacebookF, grad: "from-sky-400 to-blue-600" }] : []),
   { href: "https://instagram.com/", label: "Instagram", icon: FaInstagram, grad: "from-amber-300 via-rose-500 to-fuchsia-600" },
   { href: "https://twitter.com/", label: "Twitter", icon: FaTwitter, grad: "from-sky-300 to-cyan-500" },
   { href: "https://linkedin.com/", label: "LinkedIn", icon: FaLinkedinIn, grad: "from-sky-500 to-indigo-600" },

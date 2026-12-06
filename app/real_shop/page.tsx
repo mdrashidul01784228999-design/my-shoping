@@ -158,9 +158,6 @@ const SAMPLE_JSON = JSON.stringify([
 const API_BASE = (process.env.NEXT_PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 const API_KEY = process.env.NEXT_PUBLIC_API_KEY ?? '';
 const DATA_URLS = { shops: `${API_BASE}/api/shops`, products: `${API_BASE}/api/products` };
-/* ?market=slug দিলে শুধু ওই 3D মার্কেটের দোকান ও পণ্য আসে (অ্যাডমিন → 3D মার্কেট থেকে বানানো) */
-const dataUrls = (market: string) => { const q = market ? `?market=${encodeURIComponent(market)}` : ''; return { shops: `${DATA_URLS.shops}${q}`, products: `${DATA_URLS.products}${q}` }; };
-type MarketInfo = { id: string; name: string; subtitle?: string | null; icon?: string | null; theme?: string | null; is_default?: boolean; shops_count?: number };
 const LIVE_MS = 5000;
 const SHIP_FEE = Number(process.env.NEXT_PUBLIC_SHIPPING_FEE ?? 60); // শুধু দেখানোর জন্য; আসল চার্জ সার্ভার ঠিক করে
 const nowStr = () => new Date().toLocaleTimeString('en-GB');
@@ -173,32 +170,22 @@ const unwrap = (v: unknown, key: string): unknown[] => {
   const inner = o[key] ?? o.data ?? o.items ?? o.results;
   return Array.isArray(inner) ? inner : [];
 };
-/* API-র /storage/... ছবি → /api/media/... (CORS সহ) — নইলে 3D টেক্সচারে ছবি লোড হয় না */
-const mediaUrl = (u: unknown) => {
-  if (typeof u !== 'string') return u as undefined;
-  const t = u.trim();
-  const m = t.match(/^(?:https?:\/\/(?:localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3})(?::\d+)?|https?:\/\/[^/]+)?\/storage\/(.+)$/i);
-  const base = (process.env.NEXT_PUBLIC_API_BASE ?? '').replace(/\/$/, '');
-  return m && (/^\//.test(t) || /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.)/i.test(t) || (base && t.startsWith(base + '/'))) ? `${base}/api/media/${m[1]}` : t;
-};
 /* shopId ও id সংখ্যা/স্ট্রিং যা-ই হোক, স্ট্রিং বানিয়ে মেলানো হয় */
 const buildMallData = (shopList: JsonShop[], productList: JsonProduct[]): RawShop[] => {
   const by = new Map<string, RawProduct[]>();
-  productList.forEach((p0) => {
-    let p = p0;
+  productList.forEach((p) => {
     if (!p || typeof p !== 'object') return;
-    if (p.image) p = { ...p, image: mediaUrl(p.image) };
     const k = String(p.shopId ?? (p as { shop_id?: unknown }).shop_id);
     const a = by.get(k);
     if (a) a.push(p); else by.set(k, [p]);
   });
   return shopList
     .filter((sh) => sh && typeof sh === 'object')
-    .map((sh) => { const k = String(sh.id); return { ...sh, id: k, products: [...(sh.products ?? []).map((q) => (q && q.image ? { ...q, image: mediaUrl(q.image) } : q)), ...(by.get(k) ?? [])] }; });
+    .map((sh) => { const k = String(sh.id); return { ...sh, id: k, products: [...(sh.products ?? []), ...(by.get(k) ?? [])] }; });
 };
 const hashStr = (t: string) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h); };
 /* শুধু API থেকে দোকান ও পণ্য আনা হয় (১০ সেকেন্ডের টাইমআউটসহ) */
-const loadRemote = async (market = ''): Promise<{ raw: RawShop[]; ver: string } | null> => {
+const loadRemote = async (): Promise<{ raw: RawShop[]; ver: string } | null> => {
   const get = async (url: string) => {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
     try {
@@ -211,10 +198,9 @@ const loadRemote = async (market = ''): Promise<{ raw: RawShop[]; ver: string } 
     } finally { clearTimeout(to); }
   };
   try {
-    const u = dataUrls(market);
-    const [sh, pr] = await Promise.all([get(u.shops), get(u.products)]);
+    const [sh, pr] = await Promise.all([get(DATA_URLS.shops), get(DATA_URLS.products)]);
     const raw = buildMallData(unwrap(sh, 'shops') as JsonShop[], unwrap(pr, 'products') as JsonProduct[]);
-    if (!raw.length) return market ? { raw, ver: hashStr('[]') } : null; // দোকান-ছাড়া নতুন মার্কেট খালি দেখায়, এরর নয়
+    if (!raw.length) return null;
     return { raw, ver: hashStr(JSON.stringify(raw)) };
   } catch { return null; }
 };
@@ -629,37 +615,6 @@ const mix3 = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] 
 const NZ = [0.02, 0.04, 0.11], DZ = [0.14, 0.4, 0.85], SZ = [0.28, 0.2, 0.5];
 const NH = [0.07, 0.09, 0.2], DH = [0.7, 0.85, 1], SH = [1, 0.58, 0.32];
 
-/* ============================ ২০টি থিম ============================
-   প্রতিটি থিম = আকাশের রঙ (রাত/দিন/সন্ধ্যা × উপরে/দিগন্ত), কুয়াশার দূরত্ব, আলোর উজ্জ্বলতা, মাটি ও গাছের পাতার রঙ।
-   lock থাকলে থিম বেছে নিলে নির্দিষ্ট সময়ে (যেমন রাত/সন্ধ্যা) থেমে যায়; সেটিংসের স্লাইডার দিয়ে আবার বদলানো যায়।
-   নতুন থিম যোগ করতে নিচে একটি লাইন যোগ করুন। */
-type Theme = { id: string; name: string; short: string; icon: string; nz: number[]; dz: number[]; sz: number[]; nh: number[]; dh: number[]; sh: number[]; ground: number; leaves: [number, number, number]; fogFar: number; exposure: number; lock?: number };
-const T0: Theme = { id: 'default', name: 'ডিফল্ট শহর', short: 'ডিফল্ট', icon: '🏙️', nz: NZ, dz: DZ, sz: SZ, nh: NH, dh: DH, sh: SH, ground: 0x2b3a2c, leaves: [0x1f8a4c, 0x2f9e44, 0x15803d], fogFar: 260, exposure: 1.05 };
-const TH = (o: Partial<Theme> & Pick<Theme, 'id' | 'name' | 'short' | 'icon'>): Theme => ({ ...T0, ...o });
-const NOON = Math.PI / 2, DUSK = Math.PI - 0.12, NIGHT = -1.2;
-const THEMES: Theme[] = [
-  T0,
-  TH({ id: 'sunset', name: 'গোল্ডেন সানসেট', short: 'সানসেট', icon: '🌅', lock: DUSK, dz: [0.35, 0.3, 0.6], dh: [1, 0.62, 0.3], sz: [0.45, 0.22, 0.4], sh: [1, 0.5, 0.2], nz: [0.08, 0.05, 0.15], nh: [0.3, 0.15, 0.2], ground: 0x3a3322, leaves: [0xb7791f, 0xd69e2e, 0x9c6b1a], fogFar: 220, exposure: 1.1 }),
-  TH({ id: 'neon', name: 'নিয়ন নাইট', short: 'নিয়ন', icon: '🌃', lock: NIGHT, nz: [0.03, 0.0, 0.12], nh: [0.35, 0.05, 0.45], dz: [0.1, 0.05, 0.3], dh: [0.5, 0.2, 0.7], sz: [0.2, 0.05, 0.35], sh: [0.9, 0.2, 0.6], ground: 0x1a1030, leaves: [0x7c3aed, 0xdb2777, 0x06b6d4], fogFar: 200, exposure: 1.2 }),
-  TH({ id: 'snow', name: 'তুষারের দেশ', short: 'তুষার', icon: '❄️', lock: NOON, dz: [0.45, 0.62, 0.9], dh: [0.9, 0.95, 1], nz: [0.05, 0.07, 0.15], nh: [0.12, 0.15, 0.28], sz: [0.5, 0.45, 0.65], sh: [0.95, 0.8, 0.75], ground: 0xe8eef5, leaves: [0xdbe7ef, 0xc3d6e3, 0xeaf2f8], fogFar: 150, exposure: 1.15 }),
-  TH({ id: 'desert', name: 'মরুভূমি', short: 'মরু', icon: '🏜️', lock: NOON, dz: [0.35, 0.5, 0.8], dh: [1, 0.85, 0.6], nz: [0.05, 0.04, 0.1], nh: [0.2, 0.12, 0.1], sz: [0.5, 0.3, 0.25], sh: [1, 0.5, 0.2], ground: 0xc9a15a, leaves: [0x8a8f3c, 0x9ca34a, 0x6f7a30], fogFar: 240, exposure: 1.2 }),
-  TH({ id: 'sakura', name: 'সাকুরা (চেরি ফুল)', short: 'সাকুরা', icon: '🌸', lock: NOON, dz: [0.5, 0.6, 0.9], dh: [1, 0.88, 0.93], nz: [0.1, 0.06, 0.18], nh: [0.3, 0.15, 0.3], sz: [0.55, 0.3, 0.5], sh: [1, 0.6, 0.65], ground: 0x6b8f5a, leaves: [0xf9a8d4, 0xf472b6, 0xfbcfe8], fogFar: 230 }),
-  TH({ id: 'forest', name: 'গভীর বন', short: 'বন', icon: '🌲', dz: [0.12, 0.35, 0.3], dh: [0.55, 0.75, 0.65], nz: [0.01, 0.04, 0.05], nh: [0.04, 0.1, 0.1], sz: [0.2, 0.25, 0.25], sh: [0.8, 0.6, 0.35], ground: 0x1f3a24, leaves: [0x14532d, 0x166534, 0x0f3d22], fogFar: 120, exposure: 0.95 }),
-  TH({ id: 'candy', name: 'ক্যান্ডি ল্যান্ড', short: 'ক্যান্ডি', icon: '🍬', lock: NOON, dz: [0.7, 0.6, 0.95], dh: [1, 0.85, 0.95], nz: [0.2, 0.1, 0.35], nh: [0.5, 0.3, 0.55], sz: [0.7, 0.4, 0.7], sh: [1, 0.7, 0.8], ground: 0xf5b6d2, leaves: [0xa7f3d0, 0xfde68a, 0xbfdbfe], fogFar: 240, exposure: 1.2 }),
-  TH({ id: 'mars', name: 'মঙ্গল গ্রহ', short: 'মঙ্গল', icon: '🔴', lock: Math.PI - 0.3, dz: [0.45, 0.2, 0.15], dh: [0.9, 0.5, 0.35], nz: [0.08, 0.02, 0.02], nh: [0.3, 0.1, 0.08], sz: [0.5, 0.15, 0.1], sh: [1, 0.4, 0.2], ground: 0x7a3b22, leaves: [0x8c4a2f, 0xa0522d, 0x6b3320], fogFar: 160, exposure: 1.0 }),
-  TH({ id: 'aurora', name: 'অরোরা', short: 'অরোরা', icon: '🌌', lock: NIGHT, nz: [0.0, 0.08, 0.15], nh: [0.1, 0.5, 0.45], dz: [0.05, 0.2, 0.3], dh: [0.2, 0.7, 0.6], sz: [0.1, 0.3, 0.4], sh: [0.3, 0.8, 0.7], ground: 0x0e2a2a, leaves: [0x34d399, 0x2dd4bf, 0x5eead4], fogFar: 220, exposure: 1.2 }),
-  TH({ id: 'ocean', name: 'সমুদ্র নীল', short: 'সমুদ্র', icon: '🌊', lock: NOON, dz: [0.0, 0.35, 0.7], dh: [0.55, 0.9, 0.95], nz: [0.0, 0.04, 0.12], nh: [0.05, 0.2, 0.3], sz: [0.2, 0.35, 0.55], sh: [1, 0.6, 0.45], ground: 0xe5d3a1, leaves: [0x2dd4bf, 0x14b8a6, 0x0d9488], fogFar: 280, exposure: 1.1 }),
-  TH({ id: 'autumn', name: 'শরৎ', short: 'শরৎ', icon: '🍂', dz: [0.25, 0.45, 0.75], dh: [0.9, 0.8, 0.6], sz: [0.4, 0.25, 0.35], sh: [1, 0.5, 0.25], ground: 0x5a4a2a, leaves: [0xea580c, 0xdc2626, 0xca8a04], fogFar: 220 }),
-  TH({ id: 'cloudy', name: 'মেঘলা দিন', short: 'মেঘলা', icon: '☁️', lock: NOON, dz: [0.4, 0.45, 0.5], dh: [0.7, 0.73, 0.76], nz: [0.03, 0.04, 0.07], nh: [0.1, 0.11, 0.14], ground: 0x3d463e, leaves: [0x3f6b4a, 0x4a7a55, 0x35603f], fogFar: 110, exposure: 0.95 }),
-  TH({ id: 'fullmoon', name: 'পূর্ণিমা রাত', short: 'পূর্ণিমা', icon: '🌙', lock: -1.0, nz: [0.02, 0.05, 0.16], nh: [0.1, 0.14, 0.32], dz: [0.04, 0.08, 0.22], dh: [0.12, 0.18, 0.4], ground: 0x1b2a22, leaves: [0x1f6f46, 0x2b7d52, 0x185c3a], fogFar: 200, exposure: 1.25 }),
-  TH({ id: 'ice', name: 'আইস ব্লু', short: 'আইস', icon: '🧊', lock: NOON, dz: [0.1, 0.45, 0.9], dh: [0.6, 0.9, 1], nz: [0.0, 0.05, 0.2], nh: [0.1, 0.25, 0.5], ground: 0xbfe3f5, leaves: [0x7dd3fc, 0x38bdf8, 0xbae6fd], fogFar: 200, exposure: 1.15 }),
-  TH({ id: 'lava', name: 'লাভা', short: 'লাভা', icon: '🌋', lock: Math.PI - 0.25, nz: [0.12, 0.02, 0.02], nh: [0.5, 0.1, 0.05], dz: [0.25, 0.05, 0.05], dh: [0.8, 0.2, 0.1], sz: [0.4, 0.08, 0.05], sh: [1, 0.35, 0.1], ground: 0x2a1410, leaves: [0x7f1d1d, 0xb91c1c, 0xea580c], fogFar: 150, exposure: 1.1 }),
-  TH({ id: 'lavender', name: 'ল্যাভেন্ডার', short: 'ল্যাভেন্ডার', icon: '💜', lock: DUSK - 0.08, dz: [0.35, 0.3, 0.7], dh: [0.85, 0.7, 0.95], nz: [0.06, 0.04, 0.18], nh: [0.25, 0.18, 0.4], sz: [0.4, 0.25, 0.6], sh: [1, 0.65, 0.85], ground: 0x4a3f6b, leaves: [0xc4b5fd, 0xa78bfa, 0xddd6fe], fogFar: 230 }),
-  TH({ id: 'retro', name: 'রেট্রো ওয়েভ', short: 'রেট্রো', icon: '🕹️', lock: Math.PI - 0.15, dz: [0.2, 0.05, 0.5], dh: [1, 0.3, 0.6], sz: [0.25, 0.05, 0.45], sh: [1, 0.55, 0.2], nz: [0.05, 0.0, 0.2], nh: [0.6, 0.1, 0.5], ground: 0x1a1033, leaves: [0xf0abfc, 0x22d3ee, 0xfb7185], fogFar: 210, exposure: 1.2 }),
-  TH({ id: 'tropic', name: 'ট্রপিক্যাল', short: 'ট্রপিক্যাল', icon: '🌴', lock: NOON, dz: [0.0, 0.5, 0.85], dh: [0.6, 0.95, 0.9], nz: [0, 0.05, 0.15], nh: [0.1, 0.25, 0.3], ground: 0x3f9142, leaves: [0x22c55e, 0x16a34a, 0x4ade80], fogFar: 280, exposure: 1.2 }),
-  TH({ id: 'mono', name: 'মনোক্রোম', short: 'মনোক্রোম', icon: '⚫', dz: [0.35, 0.35, 0.35], dh: [0.75, 0.75, 0.75], nz: [0.02, 0.02, 0.02], nh: [0.08, 0.08, 0.08], sz: [0.3, 0.3, 0.3], sh: [0.7, 0.7, 0.7], ground: 0x3a3a3a, leaves: [0x6b7280, 0x9ca3af, 0x4b5563], fogFar: 200, exposure: 1.0 }),
-];
-
 /* ============================ বাইরের দুনিয়া: রাস্তা, গাড়ি, রিকশা, গাছ, মেঘ, পাখি ============================ */
 function addOutdoors(scene: THREE.Scene) {
   const bcol: Box2[] = [];
@@ -669,9 +624,7 @@ function addOutdoors(scene: THREE.Scene) {
   const texPlane = (w: number, d: number, map: THREE.Texture, y: number, z: number) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map, roughness: 0.92, metalness: 0 })); m.rotation.x = -Math.PI / 2; m.position.set(0, y, z); m.receiveShadow = true; scene.add(m);
   };
-  const groundMat = new THREE.MeshStandardMaterial({ color: 0x2b3a2c, roughness: 0.9, metalness: 0 }); // থিম অনুযায়ী রঙ বদলায়
-  { const gm = new THREE.Mesh(new THREE.PlaneGeometry(1600, 3600), groundMat); gm.rotation.x = -Math.PI / 2; gm.position.set(0, -0.03, -1200); gm.receiveShadow = true; scene.add(gm); }
-  texPlane(1600, 6, paverTex(533, 2), 0.01, 28); texPlane(1600, 16, asphaltTex(100, 1), 0.01, 39);
+  plane(1600, 3600, 0x2b3a2c, -0.03, -1200); texPlane(1600, 6, paverTex(533, 2), 0.01, 28); texPlane(1600, 16, asphaltTex(100, 1), 0.01, 39);
   texPlane(1600, 30, paverTex(533, 10), 0.012, 64); // ফুটপাত/প্লাজা
   plane(1600, 0.25, 0xf1f5f9, 0.025, 32.2); plane(1600, 0.25, 0xf1f5f9, 0.025, 45.8); // রাস্তার দুই ধারের সাদা দাগ
   const dashes = new THREE.InstancedMesh(bx(3, 0.02, 0.2), new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }), 110);
@@ -680,7 +633,7 @@ function addOutdoors(scene: THREE.Scene) {
   scene.add(dashes);
 
   // গাছ
-  const leafMs = [0x1f8a4c, 0x2f9e44, 0x15803d].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, metalness: 0 })), ico = G('ico', () => new THREE.IcosahedronGeometry(1.6, 1));
+  const leafMs = [M(0x1f8a4c, 0.9, 0), M(0x2f9e44, 0.9, 0), M(0x15803d, 0.9, 0)], ico = G('ico', () => new THREE.IcosahedronGeometry(1.6, 1));
   for (let x = -210, k = 0; x <= 210; x += 14, k++) for (const z of [31.6, 46.6]) {
     const t = new THREE.Group(); t.position.set(x + (z > 40 ? 5 : 0), 0, z);
     add(t, cy(0.25, 0.35, 3, 8), M(0x5b3a1e, 0.9, 0), 0, 1.5, 0); add(t, ico, leafMs[k % 3], 0, 4, 0); add(t, ico, leafMs[(k + 1) % 3], 0.6, 5.2, 0.2, 0.7, 0.7, 0.7);
@@ -811,8 +764,7 @@ function addOutdoors(scene: THREE.Scene) {
       const m = c.material as THREE.SpriteMaterial; m.color.setRGB(cloudRGB[0], cloudRGB[1], cloudRGB[2], THREE.SRGBColorSpace); m.opacity = 0.35 + 0.55 * dayF;
     });
   };
-  const setTheme = (t: Theme) => { groundMat.color.setHex(t.ground); leafMs.forEach((m, i) => m.color.setHex(t.leaves[i % 3])); };
-  return { update, col: bcol, setTheme };
+  return { update, col: bcol };
 }
 
 /* ============================ শহর + বাজার ============================ */
@@ -1145,23 +1097,6 @@ export default function Page() {
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [hour, setHour] = useState(8.5);
   const [autoDay, setAutoDay] = useState(true);
-  const [themeId, setThemeId] = useState('default');
-  const [markets, setMarkets] = useState<MarketInfo[]>([]);   // অ্যাডমিনের বানানো 3D মার্কেট
-  const [marketSlug, setMarketSlug] = useState('');
-  const marketRef = useRef('');
-  const themeRef = useRef<Theme>(THEMES[0]);
-  const themeLocked = useRef(false);
-  // সেভ করা থিম ফিরিয়ে আনা (এই ইফেক্ট অবশ্যই নিচেরটার আগে থাকবে, নইলে 'default' দিয়ে মুছে যাবে)
-  useEffect(() => { try { const v = localStorage.getItem('mall-theme'); if (v && THEMES.some((x) => x.id === v)) setThemeId(v); } catch { /* ignore */ } }, []);
-  useEffect(() => {
-    const t = THEMES.find((x) => x.id === themeId) ?? THEMES[0];
-    themeRef.current = t;
-    try { localStorage.setItem('mall-theme', themeId); } catch { /* ignore */ }
-    if (t.lock !== undefined) { // থিমের নির্দিষ্ট সময় (রাত/সন্ধ্যা/দুপুর)
-      themeLocked.current = true; dayRef.current.auto = false; dayRef.current.a = t.lock; setAutoDay(false);
-      setHour(Math.round((((((t.lock / (Math.PI * 2)) * 24 + 6) % 24) + 24) % 24) * 10) / 10);
-    } else if (themeLocked.current) { themeLocked.current = false; dayRef.current.auto = true; setAutoDay(true); } // আগের থিম সময় আটকে রাখলে আবার চালু
-  }, [themeId]);
   const [sid, setSid] = useState('fashion');
   const [q, setQ] = useState('');
   const [ns, setNs] = useState({ name: '', subtitle: '', style: 'market', accent: '#2563eb' });
@@ -1221,20 +1156,7 @@ export default function Page() {
       } catch { /* ignore */ }
       try { indexedDB.deleteDatabase('grand-mall'); } catch { /* ignore */ } // পুরনো লোকাল ক্যাশ মুছে ফেলা — মলে শুধু API-র ডেটা থাকবে
       let cur: Shop[] = [];
-      // মার্কেট ঠিক করা: ?market=slug → না থাকলে ডিফল্ট মার্কেট → না থাকলে সব দোকান
-      let mk = '';
-      try {
-        const mr = await fetch(`${API_BASE}/api/markets?t=${Date.now()}`, { cache: 'no-store', headers: API_KEY ? { Authorization: `Bearer ${API_KEY}` } : undefined });
-        if (mr.ok) {
-          const mj = await mr.json(); const list: MarketInfo[] = Array.isArray(mj?.markets) ? mj.markets : [];
-          const want = new URLSearchParams(window.location.search).get('market') || '';
-          const pick = list.find((m) => m.id === want) ?? list.find((m) => m.is_default);
-          mk = pick?.id ?? '';
-          if (alive) { setMarkets(list); setMarketSlug(mk); if (pick?.theme && pick.theme !== 'default') setThemeId(pick.theme); } // মার্কেটের নিজস্ব থিম
-        }
-      } catch { /* মার্কেট তালিকা না পেলে সব দোকান দেখাবে */ }
-      marketRef.current = mk;
-      const remote = await loadRemote(mk);
+      const remote = await loadRemote();
       if (remote) { cur = mergeRemote([], remote.raw); verRef.current = remote.ver; setSyncAt(nowStr()); }
       if (!alive) return;
       setShops(cur); setSid(cur[0]?.id ?? ''); setLoaded(true);
@@ -1251,7 +1173,7 @@ export default function Page() {
 
   /* ---- রিয়েলটাইম সিঙ্ক: নির্দিষ্ট সময় পরপর + ট্যাবে ফিরলে API চেক; বদলালেই মলে আপডেট ---- */
   const sync = async (manual = false) => {
-    const r = await loadRemote(marketRef.current);
+    const r = await loadRemote();
     if (!r) { if (manual) setMessage('❌ API থেকে ডেটা আনা যায়নি — লিংক ও নেটওয়ার্ক দেখুন'); return; }
     setSyncAt(nowStr());
     if (r.ver === verRef.current) { if (manual) setMessage('✅ ডেটা আগের মতোই আছে — কোনো পরিবর্তন নেই'); return; }
@@ -1260,21 +1182,6 @@ export default function Page() {
     setMessage('🔄 নতুন ডেটা লাইভ লোড হয়েছে');
   };
   const syncRef = useRef(sync); syncRef.current = sync;
-  /* অন্য 3D মার্কেটে যাওয়া: দোকান/পণ্য নতুন করে লোড হয়, মার্কেটের থিম বসে, URL-এ ?market= লেখা থাকে (শেয়ার করা যায়) */
-  const switchMarket = async (slug: string) => {
-    const m = markets.find((x) => x.id === slug);
-    if (!m || slug === marketRef.current) return;
-    marketRef.current = slug; setMarketSlug(slug); verRef.current = '';
-    try { const u = new URL(window.location.href); u.searchParams.set('market', slug); window.history.replaceState(null, '', u.toString()); } catch { /* ignore */ }
-    if (m.theme && m.theme !== 'default') setThemeId(m.theme);
-    setMessage(`🏬 ${m.name} লোড হচ্ছে…`);
-    const r = await loadRemote(slug);
-    if (marketRef.current !== slug) return; // এর মধ্যে আবার অন্য মার্কেটে গেলে এটা বাদ
-    const next = r ? mergeRemote([], r.raw) : [];
-    if (r) verRef.current = r.ver;
-    setShops(next); setSid(next[0]?.id ?? '');
-    setMessage(r ? (next.length ? `🏬 ${m.name}` : `ℹ️ ${m.name}-এ এখনও কোনো দোকান নেই`) : '❌ মার্কেট লোড করা যায়নি');
-  };
   useEffect(() => {
     if (!loaded || !live) return;
     const run = () => { if (!document.hidden) syncRef.current(); };
@@ -1641,7 +1548,7 @@ export default function Page() {
       return false;
     };
     const clock = new THREE.Clock(), camTarget = new THREE.Vector3(), sunDir = new THREE.Vector3(), moon = new THREE.Vector3();
-    let raf = 0, lastList: Shop[] | null = null, frame = 0, firstCam = true, appliedTheme: Theme | null = null;
+    let raf = 0, lastList: Shop[] | null = null, frame = 0, firstCam = true;
     mkShell(needBack());
 
     const animate = () => {
@@ -1654,9 +1561,7 @@ export default function Page() {
       const ca = Math.cos(D.a);
       sunDir.set(ca * 0.5, Math.sin(D.a), -0.85 * ca).normalize();
       const elv = sunDir.y, dayF = sm(-0.08, 0.3, elv), dusk = (1 - sm(0, 0.4, elv)) * sm(-0.15, 0.05, elv);
-      const T = themeRef.current;
-      if (appliedTheme !== T) { appliedTheme = T; outdoors.setTheme(T); renderer.toneMappingExposure = T.exposure; (scene.fog as THREE.Fog).far = T.fogFar; }
-      const zen = mix3(mix3(T.nz, T.dz, dayF), T.sz, dusk * 0.6), hor = mix3(mix3(T.nh, T.dh, dayF), T.sh, dusk * 0.85);
+      const zen = mix3(mix3(NZ, DZ, dayF), SZ, dusk * 0.6), hor = mix3(mix3(NH, DH, dayF), SH, dusk * 0.85);
       const sunC = mix3([1, 0.55, 0.25], [1, 0.96, 0.86], sm(0.05, 0.5, elv));
       skyU.zenith.value.set(zen[0], zen[1], zen[2]); skyU.horizon.value.set(hor[0], hor[1], hor[2]);
       skyU.sunDir.value.copy(sunDir); skyU.sunCol.value.set(sunC[0], sunC[1], sunC[2]); skyU.night.value = 1 - dayF;
@@ -1871,7 +1776,7 @@ export default function Page() {
     catch { setJsonMsg('❌ লিংক থেকে আনা যায়নি (ভুল লিংক বা CORS বন্ধ)। ফাইল আপলোড বা সরাসরি পেস্ট করুন'); }
   };
   const resetLive = async () => {
-    const r = await loadRemote(marketRef.current);
+    const r = await loadRemote();
     if (!r) return setMessage('❌ API থেকে ডেটা আনা যায়নি');
     verRef.current = r.ver; setSyncAt(nowStr());
     const next = mergeRemote([], r.raw); setShops(next); setSid(next[0]?.id ?? ''); setMessage('🔄 API-র ডেটা থেকে রিসেট হয়েছে');
@@ -1895,7 +1800,7 @@ export default function Page() {
   /* ============================ UI ============================ */
   const closeAll = () => { setPanel(''); setCartOpen(false); setMenuOpen(false); setDotsOpen(false); };
   const togglePanel = (p: '' | 'profile' | 'shops' | 'tasks' | 'help') => { setCartOpen(false); setMenuOpen(false); setDotsOpen(false); setPanel(panel === p ? '' : p); };
-  const sheet = (w: string) => `absolute inset-x-0 bottom-0 z-50 max-h-[86dvh] overflow-y-auto rounded-t-3xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:inset-x-auto md:bottom-auto md:right-3 md:top-16 md:max-h-[calc(100dvh-5rem)] md:rounded-3xl ${w} ${glass}`;
+  const sheet = (w: string) => `absolute inset-x-0 bottom-0 z-50 max-h-[86dvh] overflow-y-auto rounded-t-3xl p-4 md:inset-x-auto md:bottom-auto md:right-3 md:top-16 md:max-h-[calc(100dvh-5rem)] md:rounded-3xl ${w} ${glass}`;
   const head = (icon: string, title: string, sub?: string) => (
     <div className="mb-3 flex items-center gap-3">
       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-cyan-400/30 to-violet-500/30 text-xl">{icon}</div>
@@ -2063,30 +1968,6 @@ export default function Page() {
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button className="rounded-xl bg-white/10 py-2.5 text-xs font-bold transition hover:bg-white/20" onClick={() => { dayRef.current.auto = !autoDay; setAutoDay(!autoDay); }}>{autoDay ? '⏸ সময় থামান' : '▶ সময় চালু'}</button>
               <button className="rounded-xl bg-amber-400/90 py-2.5 text-xs font-black text-slate-950 transition hover:bg-amber-300" onClick={() => { sunCmdRef.current = true; setMenuOpen(false); }}>{isNight ? '🌙' : '☀️'} দেখুন</button>
-            </div>
-          </div>
-          {markets.length > 1 && (
-            <div className="mt-2 rounded-2xl bg-white/5 p-3">
-              <div className="mb-2 text-xs"><b>🏬 মার্কেট বদলান</b></div>
-              <div className="flex flex-wrap gap-1.5">
-                {markets.map((m) => (
-                  <button key={m.id} aria-pressed={marketSlug === m.id} onClick={() => switchMarket(m.id)}
-                    className={`rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition active:scale-95 ${marketSlug === m.id ? 'bg-cyan-400/90 text-slate-950' : 'bg-white/10 hover:bg-white/20'}`}>
-                    {m.icon ?? '🏬'} {m.name}{typeof m.shops_count === 'number' ? ` · ${m.shops_count}` : ''}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="mt-2 rounded-2xl bg-white/5 p-3">
-            <div className="mb-2 flex items-center justify-between text-xs"><b>🎨 থিম ({THEMES.length}টি)</b><span className="text-[10px] text-slate-400">{THEMES.find((t) => t.id === themeId)?.name}</span></div>
-            <div className="grid max-h-52 grid-cols-4 gap-1.5 overflow-y-auto pr-1">
-              {THEMES.map((t) => (
-                <button key={t.id} title={t.name} aria-pressed={themeId === t.id} onClick={() => setThemeId(t.id)}
-                  className={`flex flex-col items-center rounded-xl px-1 py-2 text-[10px] font-bold transition active:scale-95 ${themeId === t.id ? 'bg-cyan-400/90 text-slate-950' : 'bg-white/10 hover:bg-white/20'}`}>
-                  <span className="text-xl leading-none">{t.icon}</span><span className="mt-1 w-full truncate text-center">{t.short}</span>
-                </button>
-              ))}
             </div>
           </div>
           <div className="mt-2 rounded-2xl bg-white/5 p-3 text-xs">

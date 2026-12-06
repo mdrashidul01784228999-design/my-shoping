@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuth } from "./Providers";
 import { tk } from "@/lib/format";
 import { toast } from "@/lib/toast";
+import { SHOW_FACEBOOK } from "@/lib/features";
 
 export const SHARE_PROFIT = Number(process.env.NEXT_PUBLIC_SHARE_PROFIT ?? 2); // ব্যাকএন্ডের SHARE_PROFIT এর সমান রাখুন
 
@@ -34,7 +35,7 @@ export default function ShareBox({ path, name }: { path: string; name: string })
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
         <a className="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(text + " " + url)}`}>WhatsApp</a>
-        <a className="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`}>Facebook</a>
+        {SHOW_FACEBOOK && <a className="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`}>Facebook</a>}
         <a className="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href={`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`}>Telegram</a>
         {canShare && <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigator.share({ title: name, text, url }).catch(() => {})}>📤 আরও…</button>}
       </div>

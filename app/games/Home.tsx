@@ -34,6 +34,7 @@ import { Hind_Siliguri } from "@/lib/fonts";
 import { useAuth } from "@/components/Providers";
 import Avatar from "@/components/Avatar";
 import { gtk, loadGame, type GameSummary } from "@/lib/game";
+import { SHOW_GAME_SHOP_CARDS } from "@/lib/features";
 
 const bangla = Hind_Siliguri({
   subsets: ["bengali", "latin"],
@@ -391,8 +392,11 @@ const categories: Category[] = [
 const filters: { id: "all" | Kind; label: string }[] = [
   { id: "all", label: "সব" },
   { id: "game", label: "🎮 গেমস" },
-  { id: "shop", label: "🛍️ শপিং" },
+  ...(SHOW_GAME_SHOP_CARDS ? [{ id: "shop" as const, label: "🛍️ শপিং" }] : []),
 ];
+
+/** দেখানোর তালিকা: সুইচ বন্ধ থাকলে শপিং-ধরনের কার্ড (ভার্চুয়াল মার্কেট ইত্যাদি) বাদ — গেমের কার্ড অপরিবর্তিত */
+const shownCategories = SHOW_GAME_SHOP_CARDS ? categories : categories.filter((c) => c.kind !== "shop");
 
 const gridVariants: Variants = {
   hidden: {},
@@ -713,7 +717,7 @@ export default function AllCategorySection() {
   }, [coins]);
 
   const visible = useMemo(
-    () => (filter === "all" ? categories : categories.filter((c) => c.kind === filter)),
+    () => (filter === "all" ? shownCategories : shownCategories.filter((c) => c.kind === filter)),
     [filter]
   );
 
@@ -725,8 +729,8 @@ export default function AllCategorySection() {
         "@type": "ItemList",
         name: "সব ক্যাটাগরি একসাথে - My Shopings",
         description: "গেমস, প্রিমিয়াম শপিং, গিফট কার্ড এবং ট্রেন্ডিং সব কালেকশন এক জায়গায়।",
-        numberOfItems: categories.length,
-        itemListElement: categories.map((c, i) => ({
+        numberOfItems: shownCategories.length,
+        itemListElement: shownCategories.map((c, i) => ({
           "@type": "ListItem",
           position: i + 1,
           name: c.title,
@@ -1020,7 +1024,7 @@ export default function AllCategorySection() {
         {[
           { label: "হোম", href: "/", icon: Home, f: "all" as const },
           { label: "গেমস", href: "#", icon: Gamepad2, f: "game" as const },
-          { label: "শপিং", href: "#", icon: ShoppingBag, f: "shop" as const },
+          ...(SHOW_GAME_SHOP_CARDS ? [{ label: "শপিং", href: "#", icon: ShoppingBag, f: "shop" as const }] : []),
           { label: "গিফট", href: "/account?tab=refer", icon: Gift, f: null },
           { label: "প্রোফাইল", href: user ? "/account" : "/login?next=/games", icon: User, f: null },
         ].map((t) => {

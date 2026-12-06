@@ -1,5 +1,6 @@
 import Link from "next/link";
 import LiveCount from "./LiveCount";
+import GuideLink from "./GuideLink";
 import { SITE_NAME, SITE_TAGLINE } from "@/app/seo/site";
 
 export default function Footer() {
@@ -15,6 +16,7 @@ export default function Footer() {
           <Link href="/used" className="hover:text-white">পুরনো পণ্য</Link>
           <Link href="/real_shop" className="hover:text-white">3D ভার্চুয়াল মল</Link>
           <Link href="/register" className="hover:text-white">কিনুন, ক্যাশব্যাক পান ও টাকা তুলুন</Link>
+          <GuideLink />
           <Link href="/settings" className="hover:text-white">সেটিংস ও থিম</Link>
           <Link href="/sitemap.xml" className="hover:text-white">সাইটম্যাপ</Link>
           <Link href="/about-us" className="hover:text-white">আমাদের সম্পর্কে</Link>

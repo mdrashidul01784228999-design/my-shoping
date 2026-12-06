@@ -5,6 +5,7 @@ import Providers from "@/components/Providers";
 import Tracker from "@/components/Tracker";
 import UiProvider from "@/components/UiSettings";
 import AppEffects from "@/components/AppEffects";
+import FirstVisitGuide from "@/components/FirstVisitGuide";
 import JsonLd from "./seo/JsonLd";
 import { abs, CONTACT_PHONE, SITE_DESC, SITE_NAME, SITE_TAGLINE, SITE_URL, SOCIALS } from "./seo/site";
 
@@ -59,6 +60,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Tracker />
             <AppEffects />
             {children}
+            <FirstVisitGuide />
           </UiProvider>
         </Providers>
       </body>
