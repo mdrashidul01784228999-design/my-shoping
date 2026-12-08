@@ -4,12 +4,15 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Avatar, { VerifiedBadge } from "@/components/Avatar";
 import { useAuth } from "@/components/Providers";
-import { api, del, post, uploadImage } from "@/lib/client";
+import { api, del, post, uploadImage, uploadVoice } from "@/lib/client";
 import { buzz, play } from "@/lib/mnSound";
 import { toast } from "@/lib/toast";
 import { bn, fileUrl, MSG_REACTIONS, seenText, type ChatMsg, type ChatPage, type NewsAuthorInfo } from "@/lib/mynews";
 import AvDot from "./Presence";
 import Portal from "./Portal";
+import FullscreenBtn from "./FullscreenBtn";
+import VoiceMsg from "./VoiceMsg";
+import VoiceRecorderBar, { type VoiceResult } from "./VoiceRecorderBar";
 import SubscribeButton from "./SubscribeButton";
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("bn-BD", { hour: "numeric", minute: "2-digit" });
@@ -52,6 +55,9 @@ export default function ChatRoom({ uid }: { uid: string }) {
   const [pic, setPic] = useState<string | null>(null);   // পাঠানোর অপেক্ষায় থাকা ছবি
   const [upl, setUpl] = useState(false);
   const [zoom, setZoom] = useState<string | null>(null);
+  const [recOn, setRecOn] = useState(false);                                   // ভয়েস রেকর্ড বার খোলা আছে কি
+  const [vbusy, setVbusy] = useState(false);                                   // ভয়েস আপলোড/পাঠানো চলছে
+  const [retry, setRetry] = useState<{ audio: string; audio_ms: number } | null>(null); // আপলোড হয়েছে কিন্তু পাঠানো যায়নি
   const fileRef = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -120,15 +126,27 @@ export default function ChatRoom({ uid }: { uid: string }) {
     setUpl(true); setErr("");
     try { setPic(await uploadImage(f, "/my/upload")); } catch (x) { setErr((x as Error).message); } finally { setUpl(false); }
   };
-  const sendBody = async (b: string, img?: string | null) => {
-    if ((!b && !img) || busy) return;
+  const sendBody = async (b: string, img?: string | null, voice?: { audio: string; audio_ms: number }): Promise<boolean> => {
+    if ((!b && !img && !voice) || busy) return false;
     setBusy(true); setErr("");
     try {
-      const r = await post<{ message: ChatMsg; points?: { earned: number; today: number; cap: number } }>(`/my/chat/${uid}`, { body: b || undefined, image: img || undefined }, { silent: true });
+      const r = await post<{ message: ChatMsg; points?: { earned: number; today: number; cap: number } }>(`/my/chat/${uid}`, { body: b || undefined, image: img || undefined, ...(voice ?? {}) }, { silent: true });
       if (r.points) { setPts({ today: r.points.today, cap: r.points.cap }); if (r.points.earned > 0) { setGain(r.points.earned); setTimeout(() => setGain(0), 1600); window.dispatchEvent(new Event("mn:earn")); } }
       setMsgs((o) => [...(o ?? []).filter((m) => m.id !== r.message.id), r.message]); if (b === text.trim()) setText(""); setPic(null); setTray(false); stick.current = true; typedAt.current = 0; play("send"); buzz(12);
       requestAnimationFrame(bottom);
-    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+      return true;
+    } catch (x) { setErr((x as Error).message); return false; } finally { setBusy(false); }
+  };
+
+  /** ভয়েস রেকর্ড শেষ → আপলোড → মেসেজ হিসেবে পাঠানো (পাঠানো না গেলে "আবার পাঠান" বাটন আসে, রেকর্ড হারায় না) */
+  const onVoice = async (r: VoiceResult) => {
+    setVbusy(true); setErr("");
+    let url = "";
+    try { url = await uploadVoice(r.blob, r.mime); } catch (x) { setErr((x as Error).message); setRecOn(false); setVbusy(false); return; }
+    const v = { audio: url, audio_ms: Math.min(185000, Math.max(500, Math.round(r.ms))) };
+    const ok = await sendBody("", null, v);
+    if (!ok) setRetry(v);
+    setRecOn(false); setVbusy(false);
   };
 
   /** লেখার সময় ২.৫ সেকেন্ডে একবার "লিখছে…" জানায় */
@@ -188,6 +206,7 @@ export default function ChatRoom({ uid }: { uid: string }) {
               <small className={`mn-time mn-status ${typing ? "typing" : (peer?.online ?? info?.online) ? "on" : ""}`}>{typing ? "✍️ লিখছে…" : seenText(peer?.online ?? info?.online, peer?.last_seen ?? info?.last_seen)}</small></span>
           </Link>
         ) : <span className="flex-1" />}
+        <FullscreenBtn />
         {pts && <span className="mn-chip amber relative" title="আজকের মেসেঞ্জার পয়েন্ট">💬 {bn(pts.today)}/{bn(pts.cap)}{gain > 0 && <b className="mn-plus">+{bn(gain)}</b>}</span>}
         {info && !info.mine && <SubscribeButton author={info} me={me} onChange={(_, s) => setInfo((x) => (x ? { ...x, ...s } : x))} />}
       </header>
@@ -207,9 +226,10 @@ export default function ChatRoom({ uid }: { uid: string }) {
               <div className={`mn-msg ${m.mine ? "me" : ""} ${grouped ? "g" : ""} ${nextSame ? "ng" : ""}`}>
                 {!m.mine && !nextSame && <span className="mn-msg-av"><Avatar src={p?.avatar} name={p?.name} size={28} /></span>}
                 {!m.mine && nextSame && <span className="mn-msg-av" />}
-                <div className={`mn-bub ${rxList(m).length ? "has-rx" : ""} ${!m.image && emoOnly(m.body) ? "emo" : ""} ${m.image && !m.body ? "pic-only" : ""}`} onClick={() => setSel(sel === m.id ? null : m.id)} onDoubleClick={() => react(m, "love")} role="button" tabIndex={0} aria-label="রিঅ্যাকশন দিন"
+                <div className={`mn-bub ${rxList(m).length ? "has-rx" : ""} ${!m.image && emoOnly(m.body) ? "emo" : ""} ${m.image && !m.body ? "pic-only" : ""} ${m.audio ? "voice" : ""}`} onClick={() => setSel(sel === m.id ? null : m.id)} onDoubleClick={() => react(m, "love")} role="button" tabIndex={0} aria-label="রিঅ্যাকশন দিন"
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel(sel === m.id ? null : m.id); } }}>
                   {m.image && <img src={fileUrl(m.image)} alt="পাঠানো ছবি" className="mn-pic" loading="lazy" onClick={(e) => { e.stopPropagation(); setZoom(m.image!); }} />}
+                  {m.audio && <VoiceMsg id={m.id} src={fileUrl(m.audio)} ms={m.audio_ms ?? 0} mine={m.mine} />}
                   {m.body && <p>{m.body}</p>}
                   {rxList(m).length > 0 && (
                     <span className={`mn-rx ${m.my ? "mine" : ""}`} title={rxList(m).map(([t, c]) => `${MSG_REACTIONS.find((x) => x.type === t)?.emoji ?? ""} ${c}`).join("  ")}>
@@ -253,21 +273,31 @@ export default function ChatRoom({ uid }: { uid: string }) {
         </Portal>
       )}
       {err && <p role="alert" className="px-3 pb-1 text-xs text-[var(--red)]">⚠️ {err}</p>}
+      {retry && !recOn && (
+        <p className="mn-vretry">🎤 ভয়েস পাঠানো যায়নি
+          <button type="button" disabled={busy} onClick={async () => { if (await sendBody("", null, retry)) setRetry(null); }}>↻ আবার পাঠান</button>
+          <button type="button" onClick={() => setRetry(null)} aria-label="বাদ দিন">✕</button>
+        </p>
+      )}
       {canSend ? (
         <>
-          {pic && (
+          {pic && !recOn && (
             <div className="mn-pending">
-              <img src={pic} alt="পাঠানোর ছবি" />
+              <img src={fileUrl(pic)} alt="পাঠানোর ছবি" />
               <button type="button" onClick={() => setPic(null)} aria-label="ছবি সরান">✕</button>
               <small>ছবি তৈরি — ক্যাপশন লিখে বা সরাসরি ➤ চাপুন</small>
             </div>
           )}
-          {tray && (
+          {tray && !recOn && (
             <div className="mn-etray" role="group" aria-label="ইমোজি">
               {TRAY.map((e) => <button key={e} type="button" onClick={() => onType(text + e)} aria-label={e}>{e}</button>)}
             </div>
           )}
+          {recOn ? (
+            <VoiceRecorderBar sending={vbusy} onDone={onVoice} onCancel={() => setRecOn(false)} onError={(m) => { setErr(m); setRecOn(false); }} />
+          ) : (
           <form onSubmit={send} className="mn-chat-form mn-msgr">
+            <button type="button" className="mn-ic mic" disabled={upl || busy || vbusy} onClick={() => { setErr(""); setRetry(null); setTray(false); setRecOn(true); }} aria-label="ভয়েস রেকর্ড করুন" title="ভয়েস রেকর্ড করুন">🎤</button>
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pickPic} />
             <button type="button" className="mn-ic" disabled={upl || busy} onClick={() => fileRef.current?.click()} aria-label="ছবি পাঠান" title="ছবি পাঠান">{upl ? "⏳" : "🖼️"}</button>
             <button type="button" className={`mn-ic ${tray ? "on" : ""}`} onClick={() => setTray((t) => !t)} aria-label="ইমোজি" aria-pressed={tray}>😊</button>
@@ -276,6 +306,7 @@ export default function ChatRoom({ uid }: { uid: string }) {
               ? <button className="mn-ic send" disabled={busy} aria-label="পাঠান">{busy ? "…" : "➤"}</button>
               : <button type="button" className="mn-ic like" disabled={busy} onClick={() => sendBody("👍")} aria-label="লাইক পাঠান">👍</button>}
           </form>
+          )}
         </>
       ) : (
         <div className="mn-chat-lock">

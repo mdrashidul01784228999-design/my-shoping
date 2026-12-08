@@ -71,7 +71,7 @@ export default function HomeTab() {
 
       <section aria-label="বাছাই করা পণ্য">
         <h2 className="mb-1 text-lg font-bold">২) ⭐ হোমের “বাছাই করা পণ্য” ({featured.length.toLocaleString("bn-BD")}টি)</h2>
-        <p className="muted mb-3 text-xs">কিছু না বাছলে হোমে নতুন পণ্য দেখাবে। সর্বোচ্চ ৮টি দেখায়; ক্রম নম্বর যত কম, তত আগে।</p>
+        <p className="muted mb-3 text-xs">কিছু না বাছলে হোমে নতুন পণ্য দেখাবে। সর্বোচ্চ ৮টি দেখায় (বড় পিসি স্ক্রিনে প্রথম ৬টি); ক্রম নম্বর যত কম, তত আগে।</p>
         {featured.length === 0 ? <p className="muted text-sm">এখনও কোনো পণ্য বাছা হয়নি।</p> : (
           <ul className="grid gap-2 md:grid-cols-2">
             {featured.map((p) => (

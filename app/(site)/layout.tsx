@@ -1,17 +1,9 @@
 import Footer from "@/components/Footer";
-import BottomNav from "@/components/BottomNav";
-import Header from "@/components/Header";
-import ScrollUi from "@/components/ScrollUi";
+import SiteShell from "@/components/SiteShell";
+import { getCategories } from "@/lib/api";
 
 /** সাধারণ ওয়েবসাইটের লেআউট (Header + Footer)। /real_shop ও /admin এই লেআউটের বাইরে */
-export default function SiteLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      <ScrollUi />
-      <Header />
-      <main className="app-main mx-auto max-w-6xl px-4 py-6 md:py-8">{children}</main>
-      <Footer />
-      <BottomNav />
-    </>
-  );
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  const cats = (await getCategories()).filter((c) => c.show_home !== false).map((c) => ({ id: c.id, name: c.name, icon: c.icon }));
+  return <SiteShell cats={cats} footer={<Footer />}>{children}</SiteShell>;
 }

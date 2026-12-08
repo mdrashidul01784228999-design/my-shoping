@@ -123,6 +123,14 @@ export async function uploadImage(file: File, path = "/admin/upload"): Promise<s
   return (await api<{ url: string }>(path, { method: "POST", body: fd })).url;
 }
 
+/** মেসেঞ্জারের ভয়েস মেসেজ আপলোড → ফাইলের লিংক (/api/my/voice) */
+export async function uploadVoice(blob: Blob, mime: string): Promise<string> {
+  const ext = /webm/i.test(mime) ? "webm" : /ogg/i.test(mime) ? "ogg" : /mpeg/i.test(mime) ? "mp3" : /wav/i.test(mime) ? "wav" : "m4a";
+  const fd = new FormData();
+  fd.append("file", new File([blob], `voice.${ext}`, { type: mime.split(";")[0] || "audio/webm" }));
+  return (await api<{ url: string }>("/my/voice", { method: "POST", body: fd })).url;
+}
+
 /* ---------- শেয়ার লিংক (ref): লিংকে ?ref=U10001 থাকলে ৩০ দিন মনে রাখে, অর্ডারের সময় পাঠায় ---------- */
 const REF_KEY = "ms-ref";
 export const saveRef = (code: string) => { try { if (/^U\d{3,}$/i.test(code)) localStorage.setItem(REF_KEY, JSON.stringify({ c: code.toUpperCase(), t: Date.now() })); } catch { /* ignore */ } };

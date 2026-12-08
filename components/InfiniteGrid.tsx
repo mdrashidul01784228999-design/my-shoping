@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Pagination from "./Pagination";
 import ProductCard from "./ProductCard";
+import ShopCard from "./home/ShopCard";
 import { useUi } from "./UiSettings";
 import { api } from "@/lib/client";
 import type { Product } from "@/lib/product";
@@ -10,7 +11,7 @@ import type { Product } from "@/lib/product";
 type Meta = { page: number; last_page: number; total: number };
 
 /** অটো-স্ক্রল: নিচে পৌঁছালেই পরের পণ্য নিজে নিজে লোড হয় (সেটিংসে বন্ধ করে বাটন-মোডও রাখা যায়) */
-export default function InfiniteGrid({ initial, meta, qs, basePath, keep }: { initial: Product[]; meta: Meta; qs: string; basePath: string; keep: Record<string, string> }) {
+export default function InfiniteGrid({ initial, meta, qs, basePath, keep, variant }: { initial: Product[]; meta: Meta; qs: string; basePath: string; keep: Record<string, string>; variant?: "shop" }) {
   const { ui } = useUi();
   const [items, setItems] = useState(initial);
   const [m, setM] = useState(meta);
@@ -39,8 +40,8 @@ export default function InfiniteGrid({ initial, meta, qs, basePath, keep }: { in
   const done = m.page >= m.last_page;
   return (
     <>
-      <div className="feed-grid stagger grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
-        {items.map((p, i) => <ProductCard key={p.id} p={p} priority={i < 4} />)}
+      <div className={variant === "shop" ? "sh-grid sh-grid-4" : "feed-grid stagger grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4"}>
+        {items.map((p, i) => variant === "shop" ? <ShopCard key={p.id} p={p} priority={i < 4} /> : <ProductCard key={p.id} p={p} priority={i < 4} />)}
         {loading && Array.from({ length: 4 }).map((_, i) => <div key={`s${i}`} className="skel-card" aria-hidden />)}
       </div>
 

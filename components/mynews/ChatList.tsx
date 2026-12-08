@@ -8,6 +8,7 @@ import { useAuth } from "@/components/Providers";
 import { api } from "@/lib/client";
 import { bn, seenText, timeAgo, type ChatThread } from "@/lib/mynews";
 import AvDot from "./Presence";
+import FullscreenBtn from "./FullscreenBtn";
 
 /** মেসেঞ্জারের তালিকা: যাদের সাবস্ক্রাইব করেছেন তাদের সাথে মেসেজ (৬ সেকেন্ডে রিয়েলটাইম রিফ্রেশ) */
 export default function ChatList() {
@@ -43,9 +44,13 @@ export default function ChatList() {
   return (
     <div className="mn-feed mn-listpane">
       <div className="mn-lp-top">
-      <header className="mn-ph">
-        <h1 className="text-2xl font-extrabold">চ্যাটস</h1>
-        <p className="muted text-xs">যাদের সাবস্ক্রাইব করেছেন (বা যারা আপনাকে করেছে) তাদের সাথে কথা বলা যায়।</p>
+      <header className="mn-ph mn-lp-hd">
+        <Link href="/mynews" className="mn-x mn-lp-back" aria-label="মাইনিউজে ফিরুন">←</Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-extrabold">চ্যাটস</h1>
+          <p className="muted text-xs">যাদের সাবস্ক্রাইব করেছেন (বা যারা আপনাকে করেছে) তাদের সাথে কথা বলা যায়।</p>
+        </div>
+        <FullscreenBtn />
       </header>
       {list !== null && !s && list.some((t) => t.online) && (
         <div className="mn-stories" aria-label="এখন অ্যাক্টিভ">

@@ -22,6 +22,8 @@ export default async function ProductListing({ sp, basePath, category }: { sp: S
   const qs = new URLSearchParams({ per_page: "12", page: String(page), sort: cur.sort });
   (["q", "category", "condition", "type", "min", "max", "in_stock"] as const).forEach((k) => cur[k] && qs.set(k, cur[k]));
   if (brand) qs.set("brand", brand);
+  const deals = one(sp.deals) === "1"; // হোমের "Deals" মেনু: শুধু ছাড়ের পণ্য
+  if (deals) qs.set("deals", "1");
 
   const brandCat = category ?? cur.category;
   const [data, categories, brands] = await Promise.all([getProductsPage(qs.toString()), getCategories(), brandCat ? getBrands(brandCat) : Promise.resolve([] as Brand[])]);
@@ -30,6 +32,7 @@ export default async function ProductListing({ sp, basePath, category }: { sp: S
   const keep: Record<string, string> = {};
   (["q", "condition", "type", "min", "max", "in_stock"] as const).forEach((k) => cur[k] && (keep[k] = cur[k]));
   if (brand) keep.brand = brand;
+  if (deals) keep.deals = "1";
   if (cur.sort !== "newest") keep.sort = cur.sort;
   if (basePath === "/products" && cur.category) keep.category = cur.category;
 

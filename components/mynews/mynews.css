@@ -616,3 +616,132 @@ html.mn-noscroll, html.mn-noscroll body { height: 100%; overflow: hidden; oversc
   .mn-app.mn-chatmode .mn-split-r, .mn-app.mn-chatmode .mn-split[data-room="1"] .mn-split-r { display: block; }
 }
 @media (min-width: 1280px) { .mn-app.mn-chatmode .mn-split { grid-template-columns: 400px minmax(0, 1fr); } }
+
+
+/* =====================================================================
+   ✨ ভাসমান কার্ড — কার্ড ও লেখা যেন বাতাসে ভাসছে
+   • নরম রঙিন ছায়া (মেঝের ছায়া) + ধীরে ওঠা-নামা (শুধু translate, তাই মাউসের টিল্ট আগের মতো কাজ করে)
+   • সুন্দর লেখা: গ্রেডিয়েন্ট নাম, আরামদায়ক লাইন-হাইট, হালকা গ্লো
+   • ইফেক্ট বন্ধ / মোশন কম থাকলে ভাসা বন্ধ হয়ে যায় (সেটিংস ও ফোনের পছন্দ মানে)
+   ===================================================================== */
+.mn-feed { gap: 1.8rem; }
+.mn-card {
+  border-radius: 1.8rem; padding: 1.15rem 1.15rem .95rem;
+  border: 1px solid hsl(var(--h) 85% 80% / .2);
+  background:
+    radial-gradient(560px 240px at var(--gx, 20%) var(--gy, 0%), hsl(var(--h) 92% 64% / .22), transparent 70%),
+    radial-gradient(420px 200px at 100% 100%, hsl(calc(var(--h) + 50) 90% 60% / .1), transparent 70%),
+    linear-gradient(165deg, rgba(255,255,255,.12), rgba(255,255,255,.035) 55%, rgba(255,255,255,.06));
+  box-shadow:
+    0 1px 0 rgba(255,255,255,.3) inset, 0 -1px 0 rgba(0,0,0,.28) inset,
+    0 2px 3px rgba(0,0,0,.3), 0 16px 30px -10px rgba(0,0,0,.55),
+    0 40px 72px -28px hsl(var(--h) 85% 45% / .6);
+}
+.mn-card:hover { box-shadow:
+    0 1px 0 rgba(255,255,255,.36) inset, 0 -1px 0 rgba(0,0,0,.28) inset,
+    0 3px 5px rgba(0,0,0,.3), 0 24px 40px -12px rgba(0,0,0,.6),
+    0 54px 90px -30px hsl(var(--h) 95% 55% / .8); }
+.mn-card::before { animation-play-state: paused; }              /* ঘোরা বর্ডার শুধু হোভারে চলে — অকারণ CPU খরচ নেই */
+.mn-card:hover::before { animation-play-state: running; }
+
+/* মেঝের নরম ছায়া: কার্ড উঠলে ছায়া ছোট ও হালকা, নামলে বড় */
+.mn-float::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: -36px; height: 18px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(ellipse at center, hsl(var(--h) 92% 58% / .6), transparent 72%); filter: blur(9px); opacity: .85; }
+@keyframes mn-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
+@keyframes mn-floor { 0%, 100% { transform: scaleX(1); opacity: .85; } 50% { transform: scaleX(.84); opacity: .5; } }
+html:not([data-fx="off"]):not([data-motion="off"]) .mn-float { animation: mn-in .45s cubic-bezier(.2,.8,.3,1) both, mn-bob 7s ease-in-out .6s infinite; }
+html:not([data-fx="off"]):not([data-motion="off"]) .mn-float::after { animation: mn-floor 7s ease-in-out .6s infinite; }
+/* কার্ডগুলো একসাথে না উঠে আলাদা তালে ভাসে */
+html:not([data-fx="off"]):not([data-motion="off"]) .mn-feed > .mn-float:nth-child(2n) { animation-duration: .45s, 8.6s; animation-delay: 0s, 1.5s; }
+html:not([data-fx="off"]):not([data-motion="off"]) .mn-feed > .mn-float:nth-child(2n)::after { animation-duration: 8.6s; animation-delay: 1.5s; }
+html:not([data-fx="off"]):not([data-motion="off"]) .mn-feed > .mn-float:nth-child(3n) { animation-duration: .45s, 6.3s; animation-delay: 0s, 2.4s; }
+html:not([data-fx="off"]):not([data-motion="off"]) .mn-feed > .mn-float:nth-child(3n)::after { animation-duration: 6.3s; animation-delay: 2.4s; }
+html:not([data-fx="off"]):not([data-motion="off"]) .mn-float:hover { animation-play-state: running, paused; }   /* ধরলে স্থির */
+@media (prefers-reduced-motion: reduce) { .mn-float, .mn-float::after { animation: none !important; } }
+
+/* ✍️ লেখা */
+.mn-nm { font-weight: 800; letter-spacing: .005em;
+  background: linear-gradient(90deg, #fff 30%, hsl(var(--h) 100% 84%)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 8px hsl(var(--h) 90% 55% / .4)); }
+.mn-name { font-size: 1.03rem; }
+.mn-time { font-size: .76rem; color: rgba(255,255,255,.6); letter-spacing: .01em; margin-top: .05rem; }
+.mn-body { margin-top: .95rem; font-size: 1.04rem; line-height: 1.9; letter-spacing: .004em; color: rgba(255,255,255,.95);
+  text-shadow: 0 1px 14px rgba(0,0,0,.4), 0 0 24px hsl(var(--h) 90% 60% / .14); }
+.mn-more { text-shadow: 0 0 14px hsl(var(--h) 95% 65% / .5); }
+.mn-av3d { box-shadow: 0 0 0 2px hsl(var(--h) 90% 72% / .65), 0 12px 22px -8px hsl(var(--h) 90% 55% / .9); }
+
+/* 🖼️ ছবি: গোল কোণা, রঙিন গ্লো, ওপরে হালকা চকচকে ভাব */
+.mn-imgs { margin-top: .95rem; border-radius: 1.3rem;
+  box-shadow: 0 24px 40px -18px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.14), 0 0 44px -14px hsl(var(--h) 90% 55% / .5); }
+.mn-imgs button::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.1), transparent 30%, transparent 70%, rgba(0,0,0,.28)); }
+.mn-shared { border-radius: 1.25rem; border: 1px solid hsl(var(--h) 80% 78% / .26); background: rgba(0,0,0,.24); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 20px -12px rgba(0,0,0,.7); }
+
+/* 👍 পরিসংখ্যান ও বাটন */
+.mn-stats > span, .mn-stats > button { background: rgba(255,255,255,.07); box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+.mn-actions { border-top: 0; background: linear-gradient(90deg, transparent, hsl(var(--h) 90% 72% / .38), transparent) top / 100% 1px no-repeat; padding-top: .8rem; }
+.mn-act { border-radius: 1.05rem; box-shadow: 0 7px 14px -7px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.2); }
+.mn-act:hover { box-shadow: 0 12px 22px -8px hsl(var(--h) 90% 55% / .6), inset 0 1px 0 rgba(255,255,255,.26); }
+.mn-act:active { box-shadow: 0 2px 6px -2px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.16); }
+
+/* 📱 ফোনে: হালকা ব্লার (ব্যাটারি/স্মুথনেস), ছোট ভাসা */
+@media (max-width: 767px) {
+  .mn-card { backdrop-filter: blur(9px) saturate(1.25); -webkit-backdrop-filter: blur(9px) saturate(1.25); }
+  @keyframes mn-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+}
+@media (max-width: 480px) {
+  .mn-feed { gap: 1.55rem; }
+  .mn-card { padding: 1rem 1rem .85rem; border-radius: 1.55rem; }
+  .mn-body { font-size: 1.01rem; line-height: 1.85; }
+}
+
+/* =====================================================================
+   🎤 ভয়েস মেসেজ + 🖥️ মেসেঞ্জার ফুল-স্ক্রিন
+   ===================================================================== */
+/* ভয়েস বাবল (রং currentColor থেকে — নীল/সোনালি/ধূসর যেকোনো বাবলে মানায়) */
+.mn-bub.voice { padding: .45rem .7rem .4rem; min-width: min(17.5rem, 72vw); }
+.mn-voice { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.mn-vplay { flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; display: grid; place-items: center; font-size: 1rem; line-height: 1; cursor: pointer; color: inherit;
+  background: rgba(128,128,128,.28); background: color-mix(in srgb, currentColor 18%, transparent); box-shadow: inset 0 0 0 1px rgba(128,128,128,.4); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent); transition: transform .12s; }
+.mn-vplay:active { transform: scale(.9); }
+.mn-vwave { flex: 1; min-width: 7rem; height: 2.2rem; display: flex; align-items: center; gap: 2px; cursor: pointer; touch-action: manipulation; }
+.mn-vwave i { flex: 1; min-width: 2px; max-width: 6px; border-radius: 2px; background: currentColor; opacity: .32; transition: opacity .12s; }
+.mn-vwave i.on { opacity: 1; }
+.mn-vmeta { font-size: .72rem; font-variant-numeric: tabular-nums; min-width: 2.4rem; text-align: right; opacity: .85; }
+.mn-vrate { font-size: .68rem; font-weight: 800; padding: .15rem .45rem; border-radius: 999px; cursor: pointer; color: inherit; background: rgba(128,128,128,.28); background: color-mix(in srgb, currentColor 16%, transparent); }
+.mn-vbad { flex-basis: 100%; font-size: .72rem; text-decoration: underline; }
+.mn-vretry { display: flex; align-items: center; gap: .6rem; padding: .25rem .9rem; font-size: .8rem; color: var(--gold, #f5c04a); }
+.mn-vretry button { font-weight: 800; text-decoration: underline; cursor: pointer; }
+
+/* রেকর্ড বার */
+.mn-recbar { gap: .6rem; }
+.mn-rec-ask { flex: 1; min-width: 0; font-size: .8rem; line-height: 1.4; color: var(--muted, #9a9ab2); }
+.mn-recdot { flex: none; width: .7rem; height: .7rem; border-radius: 50%; background: #ff3b4e; animation: mn-recpulse 1.1s ease-out infinite; }
+@keyframes mn-recpulse { 0% { box-shadow: 0 0 0 0 rgba(255,59,78,.65); } 100% { box-shadow: 0 0 0 12px rgba(255,59,78,0); } }
+.mn-rec-time { flex: none; min-width: 2.7rem; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.mn-recwave { flex: 1; min-width: 0; height: 2rem; display: flex; align-items: center; gap: 2px; overflow: hidden; }
+.mn-recwave i { flex: 1; min-width: 2px; max-width: 5px; border-radius: 3px; background: linear-gradient(180deg, #ff7a88, #ff3b4e); transition: height .09s linear; }
+.mn-rec-left { flex: none; font-weight: 800; color: #ff6b7a; }
+.mn-ic.mic { font-size: 1.4rem; }
+@media (prefers-reduced-motion: reduce) { .mn-recdot { animation: none; } }
+html[data-motion="off"] .mn-recdot { animation: none; }
+
+/* ফুল-স্ক্রিন: মোবাইলে তালিকা + রুম দুটোই পুরো স্ক্রিন (মাইনিউজের টপ বার সরে যায়; তালিকার নিজের হেডারে ← আছে) */
+.mn-lp-hd { display: flex; align-items: center; gap: .6rem; }
+.mn-lp-back { display: none; }
+@media (max-width: 767px) {
+  .mn-app.mn-chatmode .mn-top { display: none; }
+  .mn-app.mn-chatmode .mn-main { top: 0; height: var(--mn-vvh, 100dvh); }
+  .mn-app.mn-chatmode .mn-lp-top { padding-top: calc(.7rem + env(safe-area-inset-top, 0px)); }
+  .mn-app.mn-chatmode .mn-lp-back { display: inline-grid; }
+}
+/* ব্রাউজারের আসল ফুল-স্ক্রিন (⛶ বাটন): টপ বারও সরে যায়, পুরোটাই মেসেঞ্জার */
+.mn-app:fullscreen { background: #07070d; }
+.mn-app:fullscreen.mn-chatmode .mn-top { display: none; }
+.mn-app:fullscreen.mn-chatmode .mn-main { top: 0; height: var(--mn-vvh, 100dvh); }
+.mn-app:fullscreen.mn-chatmode .mn-lp-back { display: inline-grid; }
+.mn-app:fullscreen.mn-chatmode .mn-lp-top { padding-top: calc(.7rem + env(safe-area-inset-top, 0px)); }
+.mn-app:-webkit-full-screen { background: #07070d; }
+.mn-app:-webkit-full-screen.mn-chatmode .mn-top { display: none; }
+.mn-app:-webkit-full-screen.mn-chatmode .mn-main { top: 0; height: var(--mn-vvh, 100dvh); }
+.mn-app:-webkit-full-screen.mn-chatmode .mn-lp-back { display: inline-grid; }

@@ -76,3 +76,7 @@ export type SitemapData = {
   stores?: { id: string; updated_at: string }[];
 };
 export const getSitemap = async () => get<SitemapData>("/sitemap", 3600);
+
+/** হোম পেজের স্লাইডার (অ্যাডমিন থেকে যোগ করা) — API বন্ধ থাকলে খালি তালিকা, তখন ডিফল্ট ব্যানার দেখায় */
+export type HomeSlide = { id: number; title?: string | null; subtitle?: string | null; image: string; link?: string | null; sort?: number; active?: boolean };
+export const getSliders = cache(async () => (await get<{ sliders: HomeSlide[] }>("/sliders", 60))?.sliders ?? []);

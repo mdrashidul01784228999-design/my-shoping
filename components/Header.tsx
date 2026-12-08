@@ -10,6 +10,8 @@ import Logo from "./Logo";
 import { useAuth, useCart } from "./Providers";
 import { SITE_NAME } from "@/app/seo/site";
 import { tk } from "@/lib/format";
+import { useUnreadTotals } from "@/lib/unreadStore";
+import NotifyToggle from "./NotifyToggle";
 
 /* ছোট আইকন (স্ট্রোক) — নিচের ট্যাব বার ও টপ বারে */
 const Ic = ({ d }: { d: string[] }) => (
@@ -22,6 +24,7 @@ const I = {
   cart: ["M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 1.9-1.4L21 8H6.2", "M10 20.2a.6.6 0 1 0 0 .01", "M17 20.2a.6.6 0 1 0 0 .01"],
   user: ["M20 21v-1a6 6 0 0 0-6-6h-4a6 6 0 0 0-6 6v1", "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"],
   bell: ["M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8", "M10.3 20a1.9 1.9 0 0 0 3.4 0"],
+  chat: ["M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"],
   search: ["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", "M21 21l-4.3-4.3"],
   menu: ["M4 6h16", "M4 12h16", "M4 18h16"],
   close: ["M6 6l12 12", "M18 6L6 18"],
@@ -48,17 +51,8 @@ export default function Header() {
   const router = useRouter();
   const path = usePathname() || "/";
 
-  // 🔔 অপঠিত মেসেজ সংখ্যা: লগইন থাকলে প্রতি ৬০ সেকেন্ডে, আর মেসেজ পড়লে সঙ্গে সঙ্গে আপডেট
-  const [unread, setUnread] = useState(0);
-  const uid = user?.id;
-  useEffect(() => {
-    if (!uid) { setUnread(0); return; }
-    const load = () => { if (document.visibilityState === "visible") api<{ unread: number }>("/my/messages/unread", { silent: true }).then((r) => setUnread(r.unread)).catch(() => {}); };
-    load();
-    const t = setInterval(load, 60000);
-    window.addEventListener("ms-messages", load);
-    return () => { clearInterval(t); window.removeEventListener("ms-messages", load); };
-  }, [uid]);
+  // 🔔 অপঠিত সংখ্যা: সাইটের মেসেজ ও অফার (unread) + চ্যাট (chat) — কেন্দ্রীয় NotifyCenter প্রতি ৮ সেকেন্ডে আপডেট করে, পুশ এলে সঙ্গে সঙ্গে
+  const { site: unread, chat } = useUnreadTotals();
 
   // পেজ বদলালে মেনু বন্ধ
   useEffect(() => { setOpen(false); setMenu(false); }, [path]);
@@ -112,6 +106,12 @@ export default function Header() {
             </Link>
             <Link href="/mynews" className="app-icon-btn press !hidden sm:!grid md:!hidden" aria-label="মাইনিউজ" title="মাইনিউজ — পোস্ট করুন, পয়েন্ট আয় করুন"><span aria-hidden className="text-base leading-none">📰</span></Link>
             {user && (
+              <Link href="/mynews/chat" className="app-icon-btn press max-[359px]:!hidden" aria-label={chat ? `${chat}টি নতুন চ্যাট মেসেজ` : "চ্যাট"} title="মেসেঞ্জার — চ্যাট">
+                <Ic d={I.chat} />
+                {chat > 0 && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-[var(--red)] px-1 text-[11px] font-bold text-white">{chat > 9 ? "৯+" : chat.toLocaleString("bn-BD")}</span>}
+              </Link>
+            )}
+            {user && (
               <Link href="/account?tab=messages" className="app-icon-btn press" aria-label={unread ? `${unread}টি নতুন মেসেজ` : "মেসেজ"} title="মেসেজ ও অফার">
                 <Ic d={I.bell} />
                 {unread > 0 && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-[var(--red)] px-1 text-[11px] font-bold text-white">{unread > 9 ? "৯+" : unread.toLocaleString("bn-BD")}</span>}
@@ -136,6 +136,8 @@ export default function Header() {
                     </div>
                     <Link className="mt-1 block rounded-lg px-3 py-2.5 hover:bg-white/5" href="/account">👤 আমার অ্যাকাউন্ট</Link>
                     <Link className="block rounded-lg px-3 py-2.5 hover:bg-white/5" href="/account?tab=messages">🔔 মেসেজ{unread > 0 ? ` (${unread.toLocaleString("bn-BD")})` : ""}</Link>
+                    <Link className="block rounded-lg px-3 py-2.5 hover:bg-white/5" href="/mynews/chat">💬 চ্যাট{chat > 0 ? ` (${chat.toLocaleString("bn-BD")})` : ""}</Link>
+                    <NotifyToggle />
                     <Link className="block rounded-lg px-3 py-2.5 hover:bg-white/5" href="/account?tab=settings">⚙️ সেটিংস ও প্রোফাইল</Link>
                     <Link className="block rounded-lg px-3 py-2.5 hover:bg-white/5" href="/account?tab=withdraw">💸 টাকা তুলুন</Link>
                     <Link className="block rounded-lg px-3 py-2.5 hover:bg-white/5" href="/mynews">📰 মাইনিউজ (পোস্ট ও আয়)</Link>
@@ -199,6 +201,7 @@ export default function Header() {
             </Link>
             <Link href={me} className={`app-tab ${is("/account") || is("/login") || is("/register") ? "on" : ""}`}>
               {user?.avatar ? <Avatar src={user.avatar} name={user.name} size={24} /> : <Ic d={I.user} />}{user ? "আমি" : "লগইন"}
+              {user && unread + chat > 0 && <span className="app-badge">{unread + chat > 99 ? "৯৯+" : (unread + chat).toLocaleString("bn-BD")}</span>}
             </Link>
           </div>
         </nav>

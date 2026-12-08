@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { useAuth, useCart } from '@/components/Providers'; // সাইটের আসল কার্ট ও লগইন (ডাটাবেস)
 import { post } from '@/lib/client';
+import { mediaSrc } from '@/lib/media'; // সার্ভারের /storage ছবি → /api/media (CORS সহ), নইলে 3D টেক্সচারে ছবি আসে না
 
 /* ============================ টাইপ ও ধ্রুবক ============================ */
 
@@ -233,7 +234,7 @@ const normalizeShops = (raw: unknown, existing: Shop[], replace: boolean) => {
       if (!pname || !(price > 0)) return;
       const kind = p.kind && KINDS.some(([k]) => k === p.kind) ? p.kind : kinds[pi % kinds.length];
       const color = toNum(p.color, PAL[pi % PAL.length]);
-      const image = typeof p.image === 'string' && p.image.trim() ? p.image.trim() : IMG[kind] ?? ph(kind, color, pname);
+      const image = typeof p.image === 'string' && p.image.trim() ? mediaSrc(p.image.trim(), API_BASE) : IMG[kind] ?? ph(kind, color, pname);
       shop.products.push({ id: `${shop.id}_${p.id ?? `p${shop.products.length}`}${replace ? '' : `_${stamp}${pi}`}`, name: pname.slice(0, 40), price, image, kind, color,
         slug: replace && p.id != null ? String(p.id) : undefined, reward: Number(p.reward) || 0, stock: p.stock == null || p.stock === '' ? undefined : Number(p.stock) });
       products++;
@@ -1071,7 +1072,7 @@ export default function Page() {
     shops.forEach((sh) => sh.products.forEach((p) => { if (p.slug) idx.set(p.slug, p); }));
     return shared.items.map((i) => {
       const p = idx.get(i.id), kind = p?.kind ?? 'box', color = p?.color ?? 0x334155;
-      return { id: i.id, name: i.name, price: p?.price ?? i.price, image: p?.image || i.image || ph(kind, color, i.name), kind, color, reward: p?.reward ?? i.reward ?? 0, count: i.qty };
+      return { id: i.id, name: i.name, price: p?.price ?? i.price, image: p?.image || mediaSrc(i.image, API_BASE) || ph(kind, color, i.name), kind, color, reward: p?.reward ?? i.reward ?? 0, count: i.qty };
     });
   }, [shared.items, shops]);
   const [co, setCo] = useState(false);

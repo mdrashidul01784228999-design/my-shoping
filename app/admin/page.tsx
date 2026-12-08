@@ -11,6 +11,7 @@ import LandingsTab from "./LandingsTab";
 import CategoriesTab from "./CategoriesTab";
 import Icon from "./icons";
 import HomeTab from "./HomeTab";
+import SlidersTab from "./SlidersTab";
 import ImportTab from "./ImportTab";
 import OrdersTab from "./OrdersTab";
 import Overview from "./Overview";
@@ -183,6 +184,7 @@ export default function Admin() {
         <main className="mx-auto w-full min-w-0 max-w-[1500px] flex-1 p-3 sm:p-5">
           {tab === "overview" && <Overview s={s} err={err} upd={upd} go={go} live={live} />}
           {tab === "home" && <HomeTab />}
+          {tab === "sliders" && <SlidersTab />}
           {tab === "orders" && <OrdersTab />}
           {tab === "products" && <ProductsTab />}
           {tab === "categories" && <CategoriesTab />}

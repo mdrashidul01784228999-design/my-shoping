@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { abs } from "../../seo/site";
 import ProductListing, { type SP } from "@/components/ProductListing";
 
-const FILTERS = ["q", "category", "condition", "type", "min", "max", "sort", "in_stock", "shop", "brand"]; // brand: ব্র্যান্ড-পেজ ইনডেক্স হয় /category/…?brand= এ, তাই এখানে noindex
+const FILTERS = ["q", "category", "condition", "type", "min", "max", "sort", "in_stock", "shop", "brand", "deals"]; // brand: ব্র্যান্ড-পেজ ইনডেক্স হয় /category/…?brand= এ, তাই এখানে noindex
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
   const sp = await searchParams;

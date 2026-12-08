@@ -591,3 +591,20 @@ pre, code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .font-noto-sans-bengali { font-family: "Noto Sans Bengali", "Nirmala UI", system-ui, sans-serif; }
 .font-creepster { font-family: "Creepster", Impact, cursive; }
 .font-bangers { font-family: "Bangers", Impact, cursive; }
+
+/* =====================================================================
+   📱 রেসপন্সিভ নিরাপত্তা-জাল (v19) — আগের কোনো নিয়ম বদলায়নি, শুধু যোগ হয়েছে
+   ===================================================================== */
+/* মোবাইল ব্রাউজারের ঠিকানা বার ওঠা-নামা করলে h-screen/min-h-screen যেন কেটে না যায় */
+@supports (height: 100dvh) {
+  .h-screen { height: 100dvh; }
+  .min-h-screen { min-height: 100dvh; }
+}
+/* খুব ছোট ফোন (≤৩৬০px): টপ বারের আইকন ছোট, যেন ডানের বোতাম বাইরে না ঠেলে */
+@media (max-width: 360px) {
+  .app-top .app-icon-btn { width: 36px; height: 36px; }
+  .app-top { --app-gap: .25rem; }
+}
+/* কোড/প্রি-ফরম্যাট লেখা, আইফ্রেম, ভিডিও কখনো স্ক্রিনের বাইরে যাবে না */
+pre, code { max-width: 100%; overflow-x: auto; }
+iframe, video, embed, object { max-width: 100%; }

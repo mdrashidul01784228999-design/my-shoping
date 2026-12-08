@@ -39,6 +39,8 @@ export type NewsLive = {
 export type NewsAuthorInfo = NewsAuthor & { online?: boolean; last_seen?: string | null; subscribers: number; subscribed: boolean; posts: number; views: number; likes: number; mine: boolean; joined: string | null };
 
 export const bn = (n: number) => Number(n).toLocaleString("bn-BD");
+/** ভয়েসের সময় → ০:০৭ (বাংলা অংক) */
+export const fmtDur = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${bn(Math.floor(s / 60))}:${bn(Math.floor((s % 60) / 10))}${bn(s % 10)}`; };
 
 /** "এইমাত্র / ৫ মিনিট আগে / ২ ঘণ্টা আগে / ৩ দিন আগে / তারিখ" */
 export function timeAgo(iso: string): string {
@@ -64,7 +66,7 @@ export type MnView = "all" | "subs" | "mine" | "earn";
 
 /** মেসেঞ্জার */
 export type ChatThread = NewsAuthor & { subscribed: boolean; unread: number; online: boolean; last_seen: string | null; typing: boolean; last: { body: string; mine: boolean; at: string } | null };
-export type ChatMsg = { id: number; body: string; mine: boolean; at: string; read: boolean; reactions?: Record<string, number> | []; my?: string | null; image?: string | null };
+export type ChatMsg = { id: number; body: string; mine: boolean; at: string; read: boolean; reactions?: Record<string, number> | []; my?: string | null; image?: string | null; audio?: string | null; audio_ms?: number | null };
 /** মেসেঞ্জারের মেসেজ রিঅ্যাকশন — ক্রম: 👍 ❤️ 😂 😮 😢 😡 (ব্যাকএন্ডের ChatController::REACTIONS এর সাথে মিল রাখুন) */
 export const MSG_REACTIONS: { type: string; emoji: string; label: string }[] = [
   { type: "like", emoji: "👍", label: "লাইক" }, { type: "love", emoji: "❤️", label: "লাভ" }, { type: "haha", emoji: "😂", label: "হাহা" },
