@@ -10,7 +10,7 @@ import type { User } from "@/lib/format";
 type AuthCtx = {
   user: User | null; loading: boolean;
   login: (login: string, password: string) => Promise<User>;
-  register: (d: { name: string; phone: string; password: string; refer_code?: string }) => Promise<User>;
+  register: (d: { name: string; phone?: string; email?: string; password: string; refer_code?: string }) => Promise<User>;
   logout: () => Promise<void>; refresh: () => Promise<void>;
 };
 const Auth = createContext<AuthCtx>(null as never);

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import "@/components/mobile-app.css";
 import Avatar, { VerifiedBadge } from "@/components/Avatar";
 import { useAuth } from "@/components/Providers";
-import { api } from "@/lib/client";
+import { api, del, post } from "@/lib/client";
 import { fdate, ORDER_STATUS, tk, type Order } from "@/lib/format";
 import WithdrawTab, { type Earn } from "./WithdrawTab";
 import MyProducts from "./MyProducts";
@@ -40,6 +40,20 @@ export default function Account() {
     } catch { /* লগইন না থাকলে নিচে দেখানো হবে */ }
   }, []);
   useEffect(() => { if (user) load(); }, [user, load]);
+
+  const [orderBusy, setOrderBusy] = useState("");
+  const cancelOrder = async (o: Order) => {
+    if (!confirm(`অর্ডার ${o.order_no} বাতিল করবেন?`)) return;
+    setOrderBusy(o.order_no);
+    try { await post(`/my/orders/${o.order_no}/cancel`); toast.success("অর্ডার বাতিল হয়েছে"); await load(); }
+    catch { /* এরর মেসেজ client নিজেই দেখায় */ } finally { setOrderBusy(""); }
+  };
+  const removeOrder = async (o: Order) => {
+    if (!confirm(`অর্ডার ${o.order_no} আপনার তালিকা থেকে সরাবেন?`)) return;
+    setOrderBusy(o.order_no);
+    try { await del(`/my/orders/${o.order_no}`); setOrders((p) => p.filter((x) => x.id !== o.id)); toast.success("তালিকা থেকে সরানো হয়েছে"); }
+    catch { /* এরর মেসেজ client নিজেই দেখায় */ } finally { setOrderBusy(""); }
+  };
 
   if (loading) return <p className="muted">লোড হচ্ছে…</p>;
   if (!user) return (
@@ -128,9 +142,15 @@ export default function Account() {
                     <span>মোট: <b className="gold-text">{tk(o.total)}</b> <span className="muted text-xs">(ডেলিভারি {tk(o.shipping)} সহ)</span></span>
                     {cb > 0 && <span className={o.status === "completed" ? "text-[var(--green)]" : "muted"}>💰 ক্যাশব্যাক {tk(cb)} {o.status === "completed" ? "(জমা হয়েছে)" : o.status === "cancelled" ? "(বাতিল)" : "(সম্পন্ন হলে পাবেন)"}</span>}
                   </p>
+                  {(o.status === "pending" || o.status === "cancelled" || o.status === "completed") && (
+                    <div className="mt-3 flex flex-wrap justify-end gap-2">
+                      {o.status === "pending" && <button type="button" className="btn btn-ghost !py-1.5 text-[var(--red)]" disabled={orderBusy === o.order_no} onClick={() => cancelOrder(o)}>{orderBusy === o.order_no ? "…" : "✕ অর্ডার বাতিল করুন"}</button>}
+                      {(o.status === "cancelled" || o.status === "completed") && <button type="button" className="btn btn-ghost !py-1.5" disabled={orderBusy === o.order_no} onClick={() => removeOrder(o)}>{orderBusy === o.order_no ? "…" : "🗑 তালিকা থেকে সরান"}</button>}
+                    </div>
+                  )}
                 </div>
               );
-            }) : <p className="muted">আপনি এখনও কোনো অর্ডার করেননি।</p>}
+            }) : <div className="card p-8 text-center"><p className="text-3xl">📦</p><p className="muted mt-2">আপনি এখনও কোনো অর্ডার করেননি।</p><Link href="/products" className="btn btn-gold mt-4">পণ্য দেখুন</Link></div>}
           </div>
         )}
       </div>
