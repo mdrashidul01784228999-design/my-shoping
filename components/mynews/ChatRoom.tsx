@@ -14,6 +14,7 @@ import FullscreenBtn from "./FullscreenBtn";
 import VoiceMsg from "./VoiceMsg";
 import VoiceRecorderBar, { type VoiceResult } from "./VoiceRecorderBar";
 import SubscribeButton from "./SubscribeButton";
+import { useCall } from "@/components/call/CallProvider";
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("bn-BD", { hour: "numeric", minute: "2-digit" });
 /** শুধু ১-৩টি ইমোজি থাকলে মেসেঞ্জারের মতো বড় ইমোজি (ব্যাকগ্রাউন্ড ছাড়া) */
@@ -37,6 +38,7 @@ const dayLabel = (iso: string) => {
 export default function ChatRoom({ uid }: { uid: string }) {
   const { user, loading } = useAuth();
   const me = user ?? null;
+  const call = useCall();
   const [peer, setPeer] = useState<ChatPage["peer"] | null>(null);
   const [typing, setTyping] = useState(false);
   const [info, setInfo] = useState<NewsAuthorInfo | null>(null);
@@ -206,6 +208,8 @@ export default function ChatRoom({ uid }: { uid: string }) {
               <small className={`mn-time mn-status ${typing ? "typing" : (peer?.online ?? info?.online) ? "on" : ""}`}>{typing ? "✍️ লিখছে…" : seenText(peer?.online ?? info?.online, peer?.last_seen ?? info?.last_seen)}</small></span>
           </Link>
         ) : <span className="flex-1" />}
+        <button type="button" className="mn-x" disabled={!canSend || call.phase !== "idle"} title={canSend ? "অডিও কল" : "কল করতে সাবস্ক্রাইব সম্পর্ক লাগে"} aria-label="অডিও কল করুন" onClick={() => call.startCall(uid, "audio", { name: p?.name, avatar: p?.avatar })}>📞</button>
+        <button type="button" className="mn-x" disabled={!canSend || call.phase !== "idle"} title={canSend ? "ভিডিও কল" : "কল করতে সাবস্ক্রাইব সম্পর্ক লাগে"} aria-label="ভিডিও কল করুন" onClick={() => call.startCall(uid, "video", { name: p?.name, avatar: p?.avatar })}>🎥</button>
         <FullscreenBtn />
         {pts && <span className="mn-chip amber relative" title="আজকের মেসেঞ্জার পয়েন্ট">💬 {bn(pts.today)}/{bn(pts.cap)}{gain > 0 && <b className="mn-plus">+{bn(gain)}</b>}</span>}
         {info && !info.mine && <SubscribeButton author={info} me={me} onChange={(_, s) => setInfo((x) => (x ? { ...x, ...s } : x))} />}
