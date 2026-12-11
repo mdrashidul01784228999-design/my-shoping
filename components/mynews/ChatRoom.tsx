@@ -15,6 +15,7 @@ import VoiceMsg from "./VoiceMsg";
 import VoiceRecorderBar, { type VoiceResult } from "./VoiceRecorderBar";
 import SubscribeButton from "./SubscribeButton";
 import { useCall } from "@/components/call/CallProvider";
+import { IcPhone, IcVideo } from "@/components/call/CallIcons";
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("bn-BD", { hour: "numeric", minute: "2-digit" });
 /** শুধু ১-৩টি ইমোজি থাকলে মেসেঞ্জারের মতো বড় ইমোজি (ব্যাকগ্রাউন্ড ছাড়া) */
@@ -71,6 +72,13 @@ export default function ChatRoom({ uid }: { uid: string }) {
   const bottom = () => { const el = body.current; if (el) el.scrollTop = el.scrollHeight; };
 
   /** শেষ ৩০টি আনে; আগে থেকে লোড করা পুরনোগুলো রাখে, নতুন বসায়, মুছে ফেলা সরায় */
+  // নোটিফিকেশনের "রিপ্লাই" বাটন (?reply=1) চাপলে সরাসরি লেখার ঘরে কার্সার
+  useEffect(() => {
+    if (typeof window === "undefined" || !/[?&]reply=1/.test(window.location.search)) return;
+    const t = setTimeout(() => { (document.querySelector(".mn-chat textarea, .mn-chat input[type=text]") as HTMLElement | null)?.focus(); }, 700);
+    return () => clearTimeout(t);
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const r = await api<ChatPage>(`/my/chat/${uid}`, { silent: true });
@@ -208,8 +216,8 @@ export default function ChatRoom({ uid }: { uid: string }) {
               <small className={`mn-time mn-status ${typing ? "typing" : (peer?.online ?? info?.online) ? "on" : ""}`}>{typing ? "✍️ লিখছে…" : seenText(peer?.online ?? info?.online, peer?.last_seen ?? info?.last_seen)}</small></span>
           </Link>
         ) : <span className="flex-1" />}
-        <button type="button" className="mn-x" disabled={!canSend || call.phase !== "idle"} title={canSend ? "অডিও কল" : "কল করতে সাবস্ক্রাইব সম্পর্ক লাগে"} aria-label="অডিও কল করুন" onClick={() => call.startCall(uid, "audio", { name: p?.name, avatar: p?.avatar })}>📞</button>
-        <button type="button" className="mn-x" disabled={!canSend || call.phase !== "idle"} title={canSend ? "ভিডিও কল" : "কল করতে সাবস্ক্রাইব সম্পর্ক লাগে"} aria-label="ভিডিও কল করুন" onClick={() => call.startCall(uid, "video", { name: p?.name, avatar: p?.avatar })}>🎥</button>
+        <button type="button" className="mn-x" disabled={!canSend || call.phase !== "idle"} title={canSend ? "অডিও কল" : "কল করতে সাবস্ক্রাইব সম্পর্ক লাগে"} aria-label="অডিও কল করুন" onClick={() => call.startCall(uid, "audio", { name: p?.name, avatar: p?.avatar })}><IcPhone size={19} /></button>
+        <button type="button" className="mn-x" disabled={!canSend || call.phase !== "idle"} title={canSend ? "ভিডিও কল" : "কল করতে সাবস্ক্রাইব সম্পর্ক লাগে"} aria-label="ভিডিও কল করুন" onClick={() => call.startCall(uid, "video", { name: p?.name, avatar: p?.avatar })}><IcVideo size={20} /></button>
         <FullscreenBtn />
         {pts && <span className="mn-chip amber relative" title="আজকের মেসেঞ্জার পয়েন্ট">💬 {bn(pts.today)}/{bn(pts.cap)}{gain > 0 && <b className="mn-plus">+{bn(gain)}</b>}</span>}
         {info && !info.mine && <SubscribeButton author={info} me={me} onChange={(_, s) => setInfo((x) => (x ? { ...x, ...s } : x))} />}

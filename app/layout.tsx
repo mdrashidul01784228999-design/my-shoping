@@ -8,6 +8,7 @@ import AppEffects from "@/components/AppEffects";
 import FirstVisitGuide from "@/components/FirstVisitGuide";
 import NotifyCenter from "@/components/NotifyCenter";
 import CallProvider from "@/components/call/CallProvider";
+import PushBanner from "@/components/PushBanner";
 import JsonLd from "./seo/JsonLd";
 import { abs, CONTACT_PHONE, SITE_DESC, SITE_NAME, SITE_TAGLINE, SITE_URL, SOCIALS } from "./seo/site";
 
@@ -64,6 +65,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <CallProvider>{children}</CallProvider>
             <FirstVisitGuide />
             <NotifyCenter />
+            <PushBanner />
           </UiProvider>
         </Providers>
       </body>

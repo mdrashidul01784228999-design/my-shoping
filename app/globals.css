@@ -608,3 +608,31 @@ pre, code { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* কোড/প্রি-ফরম্যাট লেখা, আইফ্রেম, ভিডিও কখনো স্ক্রিনের বাইরে যাবে না */
 pre, code { max-width: 100%; overflow-x: auto; }
 iframe, video, embed, object { max-width: 100%; }
+
+/* ===== অ্যাডমিন: অ্যাকাউন্ট তালিকা, বাছাই-বার, ভিজিটর বক্স, মোবাইল কার্ড ===== */
+.acc-tabs { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .25rem; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.acc-tabs::-webkit-scrollbar { display: none; }
+.acc-tabs .chip b { background: rgba(127,127,127,.22); border-radius: 999px; padding: 0 .45rem; font-size: .72rem; }
+.acc-bar { position: sticky; top: 4.2rem; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; padding: .6rem .8rem; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); backdrop-filter: blur(14px); box-shadow: 0 10px 30px -12px rgba(0,0,0,.45); }
+.acc-list { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
+.acc-card { display: flex; align-items: center; gap: .7rem; padding: .8rem; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); transition: transform .2s, box-shadow .2s, border-color .2s; flex-wrap: wrap; }
+.acc-card:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -16px rgba(0,0,0,.55); }
+.acc-card.on { border-color: var(--accent, var(--gold)); }
+.acc-card.off { opacity: .72; }
+.acc-card input[type=checkbox], .chip input[type=checkbox], .tbl input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--accent, var(--gold)); }
+.acc-av { display: grid; place-items: center; width: 2.8rem; height: 2.8rem; flex: none; overflow: hidden; border-radius: 50%; font-weight: 800; background: linear-gradient(135deg, var(--accent-2, var(--gold-2)), var(--accent, var(--gold))); color: var(--on-accent, #2a1d00); }
+.acc-av img { width: 100%; height: 100%; object-fit: cover; }
+.acc-act { display: flex; flex-wrap: wrap; gap: .4rem; margin-left: auto; }
+.vis-box { border-radius: 14px; padding: .7rem .8rem; border: 1px solid var(--line); background: rgba(127,127,127,.07); }
+
+@media (max-width: 640px) {
+  .acc-act { width: 100%; margin-left: 0; }
+  .acc-act .btn { flex: 1; }
+  .acc-bar { top: 3.6rem; }
+  /* পণ্যের তালিকা মোবাইলে কার্ড হয়ে যায় — পাশে স্ক্রল লাগে না */
+  .tbl-cards, .tbl-cards tbody, .tbl-cards tr, .tbl-cards td { display: block; width: 100%; }
+  .tbl-cards thead { display: none; }
+  .tbl-cards tr { position: relative; margin: .6rem 0; padding: .7rem; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+  .tbl-cards td { border: 0 !important; padding: .25rem 0 !important; }
+  .tbl-cards tr:hover td { background: transparent; }
+}

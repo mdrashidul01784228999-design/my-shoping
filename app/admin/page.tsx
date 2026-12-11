@@ -6,6 +6,7 @@ import { useAuth } from "@/components/Providers";
 import { bn, tk } from "@/lib/format";
 import { api } from "@/lib/client";
 import { toast } from "@/lib/toast";
+import AccountsTab from "./AccountsTab";
 import BrandsTab from "./BrandsTab";
 import LandingsTab from "./LandingsTab";
 import CategoriesTab from "./CategoriesTab";
@@ -28,6 +29,7 @@ import MessagesTab from "./MessagesTab";
 import NewsTab from "./NewsTab";
 import ReferralsTab from "./ReferralsTab";
 import { TABS, type Tab } from "./tabs";
+import VerifyTab from "./VerifyTab";
 import UsersTab from "./UsersTab";
 import { useLiveOrders } from "./useLiveOrders";
 import { useStats } from "./useStats";
@@ -63,6 +65,14 @@ export default function Admin() {
     if (!isAdmin) return;
     const f = () => { if (document.visibilityState === "visible") api<{ landings: { status: string }[] }>("/admin/landings", { silent: true }).then((r) => setLpPending((r.landings ?? []).filter((x) => x.status === "pending").length)).catch(() => {}); };
     f(); const t = setInterval(f, 30000); return () => clearInterval(t);
+  }, [isAdmin]);
+  // ভেরিফাই রিকোয়েস্টের অপেক্ষমাণ সংখ্যা (সাইডবারের "অ্যাকাউন্ট" ব্যাজ)
+  const [verifyReq, setVerifyReq] = useState(0);
+  const loadVerifyReq = () => api<{ counts: { requests: number } }>("/admin/verifications?counts=1", { silent: true }).then((r) => setVerifyReq(r.counts?.requests ?? 0)).catch(() => {});
+  useEffect(() => {
+    if (!isAdmin) return;
+    loadVerifyReq(); const t = setInterval(() => { if (document.visibilityState === "visible") loadVerifyReq(); }, 60000); return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin]);
   const toggleSound = () => { const v = !snd; setSnd(v); setSoundOn(v); if (v) playOrder(); };
 
@@ -125,9 +135,10 @@ export default function Admin() {
     products: s?.business.pending_products ?? 0,
     referrals: s?.business.pending_referrals ?? 0,
     landings: lpPending,
+    verify: verifyReq,
   };
 
-  const pendingAll = (badge.orders ?? 0) + (badge.withdrawals ?? 0) + (badge.products ?? 0) + (badge.referrals ?? 0) + (badge.landings ?? 0);
+  const pendingAll = (badge.orders ?? 0) + (badge.withdrawals ?? 0) + (badge.products ?? 0) + (badge.referrals ?? 0) + (badge.landings ?? 0) + (badge.verify ?? 0);
   const sel = TABS.find((t) => t[0] === tab);
   return (
     <div className="flex min-h-screen">
@@ -192,6 +203,8 @@ export default function Admin() {
           {tab === "landings" && <LandingsTab />}
           {tab === "markets" && <MarketsTab />}
           {tab === "withdrawals" && <WithdrawalsTab />}
+          {tab === "accounts" && <AccountsTab onChanged={loadVerifyReq} />}
+          {tab === "verify" && <VerifyTab onChanged={loadVerifyReq} />}
           {tab === "users" && <UsersTab />}
           {tab === "referrals" && <ReferralsTab />}
           {tab === "devices" && <DevicesTab />}

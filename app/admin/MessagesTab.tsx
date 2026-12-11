@@ -20,6 +20,14 @@ export default function MessagesTab() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
+  const [prods, setProds] = useState<{ id: string; name: string; price: number; brand?: { name: string } | null; category?: { name: string } | null }[]>([]);
+  useEffect(() => { api("/admin/products", { silent: true }).then((r) => setProds((r.products ?? []).filter((p: { status?: string; is_active?: boolean }) => (p.status ?? "approved") === "approved" && p.is_active !== false))).catch(() => {}); }, []);
+  /** পণ্য বেছে নিলে শিরোনাম, লেখা ও লিংক নিজে বসে যায় — ফোনের নোটিফিকেশনে ক্লিক করলে সরাসরি পণ্যের পেজ খোলে */
+  const pickProduct = (slug: string) => {
+    const p = prods.find((x) => x.id === slug); if (!p) return;
+    setF((o) => ({ ...o, type: "offer", title: `🛍️ ${p.name}`, body: `${p.brand?.name ? p.brand.name + " · " : ""}মাত্র ৳${p.price} — এখনই দেখুন!`, link: `/products/${p.id}` }));
+  };
+
   const load = useCallback(async () => { try { setList((await api("/admin/messages", { silent: true })).messages); } catch (e) { setErr((e as Error).message); } }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -50,6 +58,14 @@ export default function MessagesTab() {
         <div>
           <label className="label">ধরন</label>
           <div className="flex gap-2">{Object.entries(MESSAGE_TYPES).map(([k, v]) => <button type="button" key={k} onClick={() => setF({ ...f, type: k as "offer" })} className={`btn btn-sm flex-1 ${f.type === k ? "btn-gold" : "btn-ghost"}`}>{v.icon} {v.label}</button>)}</div>
+        </div>
+
+        <div className="md:col-span-2">
+          <label className="label">📲 কোনো পণ্য পুশ করুন <span className="muted font-normal">(ঐচ্ছিক — বেছে নিলে নিচের ঘর নিজে পূরণ হবে)</span></label>
+          <select className="input" defaultValue="" onChange={(e) => pickProduct(e.target.value)} aria-label="পণ্য বেছে নিন">
+            <option value="">— পণ্য বেছে নিন —</option>
+            {prods.map((p) => <option key={p.id} value={p.id}>{p.name}{p.brand ? ` · ${p.brand.name}` : ""}</option>)}
+          </select>
         </div>
 
         <div className="md:col-span-2">

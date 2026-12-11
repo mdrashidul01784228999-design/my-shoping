@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, del, put } from "@/lib/client";
+import { bn } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { PRODUCT_STATUS, tk } from "@/lib/format";
 import { condLabel, fallbackImg, imgList } from "@/lib/product";
@@ -26,6 +27,10 @@ export default function ProductsTab() {
   const [cond, setCond] = useState("");
   const [onlyPending, setOnlyPending] = useState(false);
   const [sort, setSort] = useState("new");
+  const [brand, setBrand] = useState("");
+  const [cat, setCat] = useState("");
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
   const load = useCallback(async () => {
@@ -35,12 +40,26 @@ export default function ProductsTab() {
 
   const act = async (fn: () => Promise<unknown>, ok = "সেভ হয়েছে") => { setMsg(""); try { await fn(); await load(); toast.success(ok); } catch (e) { setMsg("❌ " + (e as Error).message); } };
 
+  // ড্রপডাউনের অপশন — পণ্যের তালিকা থেকেই (ব্র্যান্ড / ক্যাটাগরি / নাম)
+  const brands = useMemo(() => [...new Map(list.filter((p) => p.brand).map((p) => [p.brand!.id, p.brand!.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [list]);
+  const cats = useMemo(() => [...new Map(list.filter((p) => p.category).map((p) => [p.category!.id, p.category!.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [list]);
+
   const shown = useMemo(() => {
-    const r = list.filter((p) => (!cond || p.condition === cond) && (!onlyPending || p.status === "pending") && (!q || `${p.name} ${p.id} ${p.seller.id}`.toLowerCase().includes(q.toLowerCase())));
+    const r = list.filter((p) => (!cond || p.condition === cond) && (!onlyPending || p.status === "pending") && (!brand || p.brand?.id === brand) && (!cat || p.category?.id === cat) && (!q || `${p.name} ${p.id} ${p.seller.id} ${p.brand?.name ?? ""}`.toLowerCase().includes(q.toLowerCase())));
     if (sort === "low") r.sort((a, b) => a.price - b.price);
     if (sort === "high") r.sort((a, b) => b.price - a.price);
     return r;
-  }, [list, q, cond, sort]);
+  }, [list, q, cond, sort, onlyPending, brand, cat]);
+
+  const picked = [...sel].filter((id) => shown.some((p) => p.id === id));
+  const allOn = shown.length > 0 && shown.every((p) => sel.has(p.id));
+  const toggle = (id: string) => setSel((s0) => { const n = new Set(s0); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const bulk = async (action: "approve" | "reject" | "hide" | "show" | "delete") => {
+    if (!picked.length) return toast.error("আগে তালিকা থেকে পণ্য বেছে নিন");
+    if (action === "delete" && !confirm(`${picked.length}টি পণ্য স্থায়ীভাবে মুছবেন?`)) return;
+    setBulkBusy(true);
+    try { const r = await put("/admin/products-bulk", { ids: picked, action }); toast.success(`${bn(r.changed ?? picked.length)}টি পণ্যে কাজ সম্পন্ন`); setSel(new Set()); await load(); } catch { /* টোস্টে দেখানো হয়েছে */ } finally { setBulkBusy(false); }
+  };
 
   return (
     <div>
@@ -53,23 +72,40 @@ export default function ProductsTab() {
       {msg && <p className={`mt-3 text-sm ${msg.startsWith("✅") ? "text-[var(--green)]" : "text-[var(--red)]"}`}>{msg}</p>}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <input className="input !w-full sm:!w-64" placeholder="নাম / আইডি দিয়ে খুঁজুন" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input !w-full sm:!w-64" list="adm-prod-names" placeholder="নাম / আইডি দিয়ে খুঁজুন" value={q} onChange={(e) => setQ(e.target.value)} />
+        <datalist id="adm-prod-names">{list.slice(0, 300).map((p) => <option key={p.id} value={p.name} />)}</datalist>
+        <select className="input !w-auto" value={cat} onChange={(e) => setCat(e.target.value)} aria-label="ক্যাটাগরি বেছে নিন"><option value="">সব ক্যাটাগরি</option>{cats.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
+        <select className="input !w-auto" value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="ব্র্যান্ড বেছে নিন"><option value="">সব ব্র্যান্ড</option>{brands.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
         {[["", "সব"], ["new", "নতুন"], ["old", "পুরনো"]].map(([k, l]) => <button key={k} onClick={() => setCond(k)} className={`chip ${cond === k ? "chip-on" : ""}`}>{l}</button>)}
         <button onClick={() => setOnlyPending((v) => !v)} className={`chip ${onlyPending ? "chip-on" : ""}`}>⏳ অনুমোদনের অপেক্ষায় ({list.filter((p) => p.status === "pending").length})</button>
         <select className="input !w-auto" value={sort} onChange={(e) => setSort(e.target.value)}>
           <option value="new">নতুন আগে</option><option value="low">কম দাম আগে</option><option value="high">বেশি দাম আগে</option>
         </select>
-        <span className="muted text-xs">{shown.length}টি</span>
+        <label className="chip cursor-pointer"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(shown.map((p) => p.id)))} /> সব বেছে নিন</label>
+        <span className="muted text-xs">{shown.length}টি · বাছাই {bn(picked.length)}</span>
       </div>
 
+      {picked.length > 0 && (
+        <div className="acc-bar" role="toolbar" aria-label="বাছাই করা পণ্যের কাজ">
+          <b>{bn(picked.length)}টি বাছাই</b>
+          <button disabled={bulkBusy} className="btn btn-gold btn-sm" onClick={() => bulk("approve")}>✓ অনুমোদন</button>
+          <button disabled={bulkBusy} className="btn btn-ghost btn-sm" onClick={() => bulk("show")}>👁 লাইভ</button>
+          <button disabled={bulkBusy} className="btn btn-ghost btn-sm" onClick={() => bulk("hide")}>🙈 লুকান</button>
+          <button disabled={bulkBusy} className="btn btn-ghost btn-sm" onClick={() => bulk("reject")}>✕ বাতিল</button>
+          <button disabled={bulkBusy} className="btn btn-danger btn-sm" onClick={() => bulk("delete")}>🗑 মুছুন</button>
+        </div>
+      )}
+
       <div className="card table-wrap mt-3 p-2">
-        <table className="tbl"><thead><tr><th>পণ্য</th><th>ক্যাটাগরি</th><th>অবস্থা</th><th>দাম</th><th>স্টক</th><th>ক্যাশব্যাক</th><th>আপলোডকারী</th><th>অবস্থা</th><th>দৃশ্যমান</th><th /></tr></thead><tbody>
+        <table className="tbl tbl-cards"><thead><tr><th /><th>পণ্য</th><th>ব্র্যান্ড</th><th>ক্যাটাগরি</th><th>অবস্থা</th><th>দাম</th><th>স্টক</th><th>ক্যাশব্যাক</th><th>আপলোডকারী</th><th>অবস্থা</th><th>দৃশ্যমান</th><th /></tr></thead><tbody>
           {shown.map((p) => (
             <tr key={p.id} className={p.is_active === false ? "opacity-50" : ""}>
+              <td><input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} aria-label={`${p.name} বেছে নিন`} /></td>
               <td><div className="flex items-center gap-2">
                 <Thumb p={p} />
                 <div className="min-w-0"><div className="font-semibold">{p.name}</div><div className="muted text-xs">{p.shopId}</div>
                   {p.link && <a href={p.link} target="_blank" rel="noopener noreferrer nofollow" className="block max-w-48 truncate text-xs text-[var(--gold)] hover:underline" title={p.link}>🔗 লিংক</a>}</div></div></td>
+              <td>{p.brand ? <span className="badge b-gray">{p.brand.name}</span> : <span className="muted">—</span>}</td>
               <td className="muted">{p.category ? `${p.category.icon ?? ""} ${p.category.name}` : "—"}</td>
               <td><span className={`badge ${p.condition === "old" ? "b-amber" : "b-blue"}`}>{condLabel(p.condition)}</span></td>
               <td>{tk(p.price)}</td>

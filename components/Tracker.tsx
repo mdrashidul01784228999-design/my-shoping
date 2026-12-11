@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { getToken } from "@/lib/client";
 
 const BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000").replace(/\/$/, "");
 
@@ -17,7 +18,7 @@ const send = (type: "view" | "ping", path: string) => {
   if (path.startsWith("/admin")) return;
   const body = JSON.stringify({ sid: getSid(), path, type, referrer: type === "view" ? document.referrer : undefined });
   try {
-    fetch(`${BASE}/api/track`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body, keepalive: true }).catch(() => {});
+    fetch(`${BASE}/api/track`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}) }, body, keepalive: true }).catch(() => {});
   } catch { /* ignore */ }
 };
 

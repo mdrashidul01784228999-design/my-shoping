@@ -746,3 +746,10 @@ html[data-motion="off"] .mn-recdot { animation: none; }
 .mn-app:-webkit-full-screen.mn-chatmode .mn-top { display: none; }
 .mn-app:-webkit-full-screen.mn-chatmode .mn-main { top: 0; height: var(--mn-vvh, 100dvh); }
 .mn-app:-webkit-full-screen.mn-chatmode .mn-lp-back { display: inline-grid; }
+
+/* চ্যাট-হেডারের কল বাটন (SVG আইকন) */
+.mn-chat-head .mn-x svg { display: block; }
+.mn-chat-head .mn-x[aria-label^="অডিও কল"] { color: #16a34a; background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.35); }
+.mn-chat-head .mn-x[aria-label^="ভিডিও কল"] { color: #7c3aed; background: rgba(124,58,237,.12); border-color: rgba(124,58,237,.35); }
+.mn-msgr-root .mn-chat-head .mn-x[aria-label^="অডিও কল"] { color: #16a34a; }
+.mn-msgr-root .mn-chat-head .mn-x[aria-label^="ভিডিও কল"] { color: #7c3aed; }

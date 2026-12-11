@@ -32,7 +32,7 @@ export default function NotifyCenter() {
     if (typeof Notification === "undefined" || Notification.permission !== "granted" || document.visibilityState === "visible" || pushFlag()) return;
     const { site, chat } = getUnread();
     const body = [site > 0 ? `মেসেজ ও অফার ${bn(site)}টি` : "", chat > 0 ? `চ্যাট ${bn(chat)}টি` : ""].filter(Boolean).join(" · ");
-    const opt: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = { body: `${body} — আপনার মোট ${bn(total)}টি নতুন মেসেজ`, icon: "/icon-192.png", badge: "/icon-192.png", tag: "ms-unread", renotify: true, vibrate: [120, 60, 120], data: { url: chat > 0 && site === 0 ? "/mynews/chat" : "/account?tab=messages" } };
+    const opt: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = { body: `${body} — আপনার মোট ${bn(total)}টি নতুন মেসেজ`, icon: "/notify/logo-192.png", badge: "/notify/badge-96.png", tag: "ms-unread", renotify: true, vibrate: [120, 60, 120], data: { url: chat > 0 && site === 0 ? "/mynews/chat" : "/account?tab=messages" } };
     try {
       const reg = await navigator.serviceWorker?.getRegistration();
       if (reg) await reg.showNotification(add === 1 ? "📩 নতুন মেসেজ এসেছে" : `📩 ${bn(add)}টি নতুন মেসেজ`, opt);
@@ -56,7 +56,14 @@ export default function NotifyCenter() {
         const site = a ? a.unread : cur.site, chat = b ? b.unread : cur.chat, total = site + chat;
         setUnread({ site, chat });
         setBadge(total);
-        if (prev.current !== null && total > prev.current) void localNotify(total, total - prev.current);
+        if (prev.current !== null && total > prev.current) {
+          void localNotify(total, total - prev.current);
+          // পুশ চালু না থাকলেও (বা ব্রাউজার পুশ না জানলেও) অ্যাপ খোলা থাকলে ওপরে বড় ব্যানার
+          if (!pushFlag() && document.visibilityState === "visible") {
+            const add = total - prev.current;
+            window.dispatchEvent(new CustomEvent("ms:banner", { detail: { kind: "info", title: add === 1 ? "নতুন মেসেজ এসেছে" : `${bn(add)}টি নতুন মেসেজ এসেছে`, body: `আপনার মোট ${bn(total)}টি অপঠিত মেসেজ আছে — ট্যাপ করে দেখুন`, url: getUnread().chat > 0 && getUnread().site === 0 ? "/mynews/chat" : "/account?tab=messages" } }));
+          }
+        }
         prev.current = total;
       } finally { running = false; }
     };
@@ -107,19 +114,30 @@ export default function NotifyCenter() {
 
   if (!card) return null;
   return (
-    <div role="dialog" aria-label="নোটিফিকেশন চালু করুন" className="card fixed inset-x-3 z-[90] p-4 shadow-2xl md:left-auto md:right-4 md:max-w-sm" style={{ bottom: "calc(4.8rem + env(safe-area-inset-bottom, 0px))", background: "rgba(16,16,28,.97)" }}>
+    <div role="dialog" aria-label="নোটিফিকেশন চালু করুন" className="fixed inset-x-3 z-[90] overflow-hidden rounded-3xl p-4 shadow-2xl md:left-auto md:right-4 md:max-w-sm" style={{ bottom: "calc(4.8rem + env(safe-area-inset-bottom, 0px))", background: "linear-gradient(150deg, rgba(46,24,92,.98), rgba(16,14,40,.98))", border: "1px solid rgba(255,255,255,.16)" }}>
       <div className="flex items-start gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[var(--gold)]/15 text-2xl" aria-hidden>🔔</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/notify/logo-192.png" alt="" width={52} height={52} className="shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1">
-          <b className="block text-sm">{card === "enable" ? "মোবাইল নোটিফিকেশন চালু করবেন?" : "আইফোনে নোটিফিকেশন পেতে"}</b>
+          <b className="block text-[15px]">{card === "enable" ? "ফোনে নোটিফিকেশন চালু করবেন?" : "আইফোনে নোটিফিকেশন পেতে"}</b>
           <p className="muted mt-0.5 text-[12px] leading-5">
             {card === "enable"
-              ? "নতুন মেসেজ, অফার, অর্ডার ও চ্যাট — অ্যাপ বন্ধ থাকলেও ফোনের স্ক্রিনে দেখতে পাবেন, আর অ্যাপের ওপরে কয়টা মেসেজ এসেছে সেই সংখ্যাও দেখাবে।"
+              ? "নতুন মেসেজ, অফার, অর্ডার ও কল — অ্যাপ বন্ধ থাকলেও SMS-এর মতো বড় করে ফোনের স্ক্রিনে দেখাবে।"
               : "Safari-তে নিচের শেয়ার (⬆️) বাটন চাপুন → “হোম স্ক্রিনে যোগ করুন” → তারপর হোম স্ক্রিনের আইকন থেকে অ্যাপ খুলে এখানে নোটিফিকেশন চালু করুন।"}
           </p>
         </div>
         <button type="button" onClick={later} aria-label="বন্ধ করুন" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-xs hover:bg-white/20">✕</button>
       </div>
+      {card === "enable" && (
+        <div className="mt-3 rounded-2xl bg-white/[.07] p-3" aria-hidden>
+          <div className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/notify/logo-192.png" alt="" width={36} height={36} className="rounded-full" />
+            <div className="min-w-0"><b className="block text-[13px] leading-4">রহিম উদ্দিন</b><span className="block truncate text-[12px] opacity-80">ভাই, অর্ডারটা কি কনফার্ম করেছেন? 😊</span></div>
+            <span className="ml-auto text-[10px] opacity-60">এখন</span>
+          </div>
+        </div>
+      )}
       <div className="mt-3 flex justify-end gap-2">
         <button type="button" className="btn btn-ghost btn-sm" onClick={later}>পরে</button>
         {card === "enable" && <button type="button" className="btn btn-gold btn-sm" disabled={busy} onClick={turnOn}>{busy ? "চালু হচ্ছে…" : "🔔 চালু করুন"}</button>}

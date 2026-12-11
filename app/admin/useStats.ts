@@ -10,7 +10,9 @@ export type Stats = {
   online: number; online_pages: { path: string; n: number }[];
   views: { today: number; yesterday: number; last7: number; last30: number; total: number };
   visitors_today: number;
-  series: { date: string; views: number; visitors: number }[];
+  unique_visitors: { today: number; last7: number; last30: number; total: number };
+  user_visitors: { online: number; today: number; last7: number; last30: number; total: number; guests_today: number };
+  series: { date: string; views: number; visitors: number; users?: number }[];
   top_pages: { path: string; n: number }[];
   top_referrers: { referrer: string; n: number }[];
   recent: { path: string; created_at: string }[];
@@ -27,7 +29,9 @@ export function normalize(r: any): Stats {
     ...r,
     online: num(r?.online), online_pages: r?.online_pages ?? [],
     views: { today: num(v.today), yesterday: num(v.yesterday), last7: num(v.last7), last30: num(v.last30), total: num(v.total) },
-    visitors_today: num(r?.visitors_today), series: r?.series ?? [], top_pages: r?.top_pages ?? [], top_referrers: r?.top_referrers ?? [], recent: r?.recent ?? [],
+    visitors_today: num(r?.visitors_today),
+    unique_visitors: { today: num(r?.unique_visitors?.today), last7: num(r?.unique_visitors?.last7), last30: num(r?.unique_visitors?.last30), total: num(r?.unique_visitors?.total) },
+    user_visitors: { online: num(r?.user_visitors?.online), today: num(r?.user_visitors?.today), last7: num(r?.user_visitors?.last7), last30: num(r?.user_visitors?.last30), total: num(r?.user_visitors?.total), guests_today: num(r?.user_visitors?.guests_today) }, series: r?.series ?? [], top_pages: r?.top_pages ?? [], top_referrers: r?.top_referrers ?? [], recent: r?.recent ?? [],
     counts: { shops: num(r?.counts?.shops), products: num(r?.counts?.products) },
     sales: r?.sales ?? [], order_status: r?.order_status ?? {}, top_products: r?.top_products ?? [], recent_customers: r?.recent_customers ?? [],
     month: { revenue: num(m.revenue), last_revenue: num(m.last_revenue), orders: num(m.orders), completed: num(m.completed), new_users: num(m.new_users), goal: num(m.goal) || 50000, by_status: m.by_status ?? {} },
