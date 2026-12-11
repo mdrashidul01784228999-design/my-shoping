@@ -15,7 +15,8 @@ type Product = { id: string; name: string; price: number; image: string; kind: s
 type Sel = Product & { shop: string };
 type CartItem = { id: string; name: string; price: number; image: string; kind: string; color: number; reward: number; count: number }; // id = ডাটাবেস slug
 type Shop = { id: string; name: string; subtitle: string; x: number; z: number; accent: number; style: string; products: Product[]; remote?: boolean };
-type Profile = { name: string; photo: string };
+type Gender = 'male' | 'female';
+type Profile = { name: string; photo: string; gender?: Gender };
 type Box2 = { minX: number; maxX: number; minZ: number; maxZ: number };
 type Slot = { x: number; y: number; z: number; ry: number; s: number };
 
@@ -1007,10 +1008,13 @@ function addStreetDetail(scene: THREE.Scene) {
    দূরে গেলে আওয়াজ কমে, ২৪ মিটার ছাড়ালে সংযোগ কাটে। একসাথে সর্বোচ্চ ৫ জন। দুজনের মধ্যে ছোট আইডির জন প্রথমে কল শুরু করে (glare এড়াতে)। */
 type Sig = { id: number; from: string; kind: 'offer' | 'answer' | 'ice'; data: any };
 type VConn = { pc: RTCPeerConnection; audio: HTMLAudioElement; pend: RTCIceCandidateInit[]; out: RTCIceCandidateInit[]; fl: ReturnType<typeof setTimeout> | null; remote: boolean; born: number };
-const VOICE_NEAR = 16, VOICE_FAR = 24, VOICE_MAX = 5;
+const VOICE_NEAR = 45, VOICE_FAR = 65, VOICE_MAX = 6;
 function createVoice(sendSig: (to: string, kind: string, data: unknown) => unknown) {
   let stream: MediaStream | null = null, on = false, muted = false;
-  let ice: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+  let ice: RTCIceServer[] = [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }, // ফ্রি ব্যাকআপ TURN (নিজের TURN সার্ভার দিলে সেটাই চলবে)
+  ];
   const conns = new Map<string, VConn>(), retry = new Map<string, number>(), early = new Map<string, RTCIceCandidateInit[]>();
   let chain: Promise<void> = Promise.resolve();
 
@@ -1019,7 +1023,7 @@ function createVoice(sendSig: (to: string, kind: string, data: unknown) => unkno
     if (c.fl) clearTimeout(c.fl);
     try { c.pc.close(); } catch { /* ignore */ }
     c.audio.srcObject = null; c.audio.remove(); conns.delete(id);
-    if (backoff) retry.set(id, performance.now() + 4000);
+    if (backoff) retry.set(id, performance.now() + 1500);
   };
   const make = (id: string): VConn => {
     drop(id);
@@ -1031,8 +1035,13 @@ function createVoice(sendSig: (to: string, kind: string, data: unknown) => unkno
       if (!e.candidate) return; c.out.push(e.candidate.toJSON());
       if (!c.fl) c.fl = setTimeout(() => { c.fl = null; const b = c.out.splice(0); if (b.length) sendSig(id, 'ice', b); }, 200);
     };
-    pc.ontrack = (e) => { audio.srcObject = e.streams[0] ?? new MediaStream([e.track]); void audio.play().catch(() => {}); };
-    pc.onconnectionstatechange = () => { if ((pc.connectionState === 'failed' || pc.connectionState === 'closed') && conns.get(id) === c) drop(id, true); };
+    const tryPlay = () => { audio.play().catch(() => { const un = () => { void audio.play().catch(() => {}); }; window.addEventListener('pointerdown', un, { once: true }); window.addEventListener('keydown', un, { once: true }); }); };
+    pc.ontrack = (e) => { audio.srcObject = e.streams[0] ?? new MediaStream([e.track]); tryPlay(); };
+    pc.onconnectionstatechange = () => {
+      if (conns.get(id) !== c) return;
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') drop(id, true);
+      else if (pc.connectionState === 'disconnected') setTimeout(() => { if (conns.get(id) === c && pc.connectionState !== 'connected') drop(id, true); }, 5000);
+    };
     conns.set(id, c); return c;
   };
   const addIce = async (c: VConn, list: RTCIceCandidateInit[]) => { for (const x of list) await c.pc.addIceCandidate(x).catch(() => {}); };
@@ -1064,7 +1073,9 @@ function createVoice(sendSig: (to: string, kind: string, data: unknown) => unkno
     if (on) return;
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('এই ব্রাউজারে মাইক্রোফোন চলে না (https লাগে)');
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    try { const c = await api<{ ice_servers: RTCIceServer[] }>('/my/call/config', { silent: true }); if (c.ice_servers?.length) ice = c.ice_servers; } catch { /* ডিফল্ট STUN */ }
+    for (const path of ['/mall/ice', '/my/call/config']) {
+      try { const c = await api<{ ice_servers: RTCIceServer[] }>(path, { silent: true }); if (c.ice_servers?.length) { ice = c.ice_servers; break; } } catch { /* পরের উপায় */ }
+    }
     muted = false; on = true;
   };
   const stop = () => { on = false; [...conns.keys()].forEach((k) => drop(k)); stream?.getTracks().forEach((t) => t.stop()); stream = null; early.clear(); };
@@ -1076,8 +1087,8 @@ function createVoice(sendSig: (to: string, kind: string, data: unknown) => unkno
       const id = p.id.slice(1), d = Math.hypot(p.x - self.x, p.z - self.z), c = conns.get(id);
       if (!p.v) { if (c) drop(id); return; }
       if (c) {
-        c.audio.volume = Math.max(0, Math.min(1, 1 - (d - 2) / (VOICE_NEAR - 2)));
-        if (d > VOICE_FAR || (c.pc.connectionState !== 'connected' && now - c.born > 20000)) drop(id, true);
+        c.audio.volume = Math.max(0.12, Math.min(1, 1 - (d - 4) / (VOICE_NEAR - 4)));
+        if (d > VOICE_FAR || (c.pc.connectionState !== 'connected' && now - c.born > 10000)) drop(id, true);
         return;
       }
       if (d <= VOICE_NEAR && n < VOICE_MAX && meId && Number(meId) < Number(id) && (retry.get(id) ?? 0) < now) { n++; void connect(id); }
@@ -1086,7 +1097,7 @@ function createVoice(sendSig: (to: string, kind: string, data: unknown) => unkno
   };
   return {
     start, stop, setMuted, tick,
-    active: () => on, isMuted: () => muted,
+    active: () => on, isMuted: () => muted, busy: () => [...conns.values()].some((c) => c.pc.connectionState !== 'connected'),
     count: () => [...conns.values()].filter((c) => c.pc.connectionState === 'connected').length,
     handle: (sigs: Sig[]) => { if (!on) return; sigs.forEach((s) => { chain = chain.then(() => one(s)); }); },
   };
@@ -1095,10 +1106,10 @@ function createVoice(sendSig: (to: string, kind: string, data: unknown) => unkno
 /* ============================ অন্য মানুষ (রিয়েলটাইম) ============================
    লগইন করা থাকলে: সার্ভার (POST /api/mall/sync, ~০.৪ সেকেন্ডে একবার) — সব ডিভাইসের সব ইউজার একসাথে, নাম-ছবিসহ, চ্যাটসহ।
    লগইন না থাকলে: শুধু একই ডিভাইসের অন্য ট্যাব (BroadcastChannel)। */
-type Peer = { id: string; name: string; photo: string; x: number; z: number; r: number; w: number; a: number; seen: number; v?: boolean };
+type Peer = { id: string; name: string; photo: string; x: number; z: number; r: number; w: number; a: number; seen: number; v?: boolean; g?: 'f' | 'm' };
 type ChatMsg = { id: number; from: string; name: string; avatar: string | null; body: string; to: string | null; at: number; mine: boolean };
-type Who = { id: string; name: string; photo: string | null; x: number; z: number; me?: boolean; v?: boolean };
-type SyncRes = { peers: { id: string; name: string; photo?: string | null; x: number; z: number; r: number; w: number; a: number; v?: boolean }[]; count: number; who?: Who[]; chat: ChatMsg[]; last: number; sig?: Sig[]; sigLast?: number; me?: string };
+type Who = { id: string; name: string; photo: string | null; x: number; z: number; me?: boolean; v?: boolean; g?: 'f' | 'm' };
+type SyncRes = { peers: { id: string; name: string; photo?: string | null; x: number; z: number; r: number; w: number; a: number; v?: boolean; g?: 'f' | 'm' }[]; count: number; who?: Who[]; chat: ChatMsg[]; last: number; sig?: Sig[]; sigLast?: number; me?: string };
 type NetOpts = { enabled: () => boolean; onChat: (m: ChatMsg[]) => void; onWho: (w: Who[], total: number) => void };
 function createNet(getSelf: () => { x: number; z: number; r: number; w: number; a: number }, getProfile: () => Profile, o: NetOpts) {
   const id = Math.random().toString(36).slice(2, 8);
@@ -1123,14 +1134,14 @@ function createNet(getSelf: () => { x: number; z: number; r: number; w: number; 
     inflight = true; ls = now;
     try {
       const wantWho = now - lw > 3000; if (wantWho) lw = now;
-      const r = await post<SyncRes>('/mall/sync', { ...getSelf(), since: last, who: wantWho ? 1 : 0, v: voice.active() ? 1 : 0, sig: sigLast }, { silent: true });
+      const r = await post<SyncRes>('/mall/sync', { ...getSelf(), since: last, who: wantWho ? 1 : 0, v: voice.active() ? 1 : 0, g: getProfile().gender === 'female' ? 'f' : 'm', sig: sigLast }, { silent: true });
       if (closed) return;
       fails = 0; state.server = true; state.count = r.count;
       const seen = new Set<string>(), t = performance.now();
       for (const q of r.peers) {
         const k = 'u' + q.id; seen.add(k);
         const p = peers.get(k) ?? { id: k, name: q.name, photo: '', x: q.x, z: q.z, r: 0, w: 0, a: 0, seen: 0 };
-        Object.assign(p, { name: q.name, photo: q.photo || '', x: q.x, z: q.z, r: q.r, w: q.w, a: q.a, v: !!q.v, seen: t }); peers.set(k, p);
+        Object.assign(p, { name: q.name, photo: q.photo || '', x: q.x, z: q.z, r: q.r, w: q.w, a: q.a, v: !!q.v, g: q.g === 'f' ? 'f' : 'm', seen: t }); peers.set(k, p);
       }
       peers.forEach((_, k) => { if (!seen.has(k)) peers.delete(k); });
       if (r.me) meId = r.me;
@@ -1144,9 +1155,9 @@ function createNet(getSelf: () => { x: number; z: number; r: number; w: number; 
 
   const tick = (now: number) => {
     if (o.enabled()) {
-      const gap = document.hidden ? 3000 : Math.min(5000, 350 * (1 + fails * 3));
+      const gap = document.hidden ? (voice.active() ? 800 : 3000) : Math.min(5000, (voice.active() && voice.busy() ? 200 : 350) * (1 + fails * 3));
       if (!inflight && now - ls > gap) void sync(now);
-      if (now - lv > 700) { lv = now; voice.tick(peers, getSelf(), meId, now); }
+      if (now - lv > 500) { lv = now; voice.tick(peers, getSelf(), meId, now); }
       return; // সার্ভার মোডে stale-ক্লিন সার্ভারের উত্তর দেখেই হয়
     }
     state.server = false; state.count = peers.size + 1;
@@ -1158,6 +1169,7 @@ function createNet(getSelf: () => { x: number; z: number; r: number; w: number; 
   const send = async (body: string, to?: string) => { await post('/mall/chat', { body, to: to || undefined }); ls = 0; /* সাথে সাথে নতুন সিঙ্ক */ };
   return {
     peers, tick, state, send, voice,
+    poke: () => { ls = 0; },
     close: () => { closed = true; voice.stop(); bc?.postMessage({ t: 'bye', id }); bc?.close(); if (o.enabled()) void post('/mall/leave', undefined, { silent: true }).catch(() => {}); },
   };
 }
@@ -1215,6 +1227,7 @@ export default function Page() {
   const joyRef = useRef({ x: 0, y: 0 });
   const pausedRef = useRef(false);
   const meRef = useRef<Human | null>(null);
+  const rebuildMeRef = useRef<((g: Gender) => void) | null>(null);
   const posRef = useRef({ x: 0, z: 18 });
   const tpRef = useRef<{ x: number; z: number } | null>(null);
   const sunCmdRef = useRef(false);
@@ -1223,7 +1236,7 @@ export default function Page() {
   const verRef = useRef('');
 
   const [shops, setShops] = useState<Shop[]>([]);
-  const [profile, setProfile] = useState<Profile>({ name: 'আমি', photo: '' });
+  const [profile, setProfile] = useState<Profile>({ name: 'আমি', photo: '', gender: 'male' });
   /* ---- আসল কার্ট ও ওয়ালেট (ডাটাবেস) — সাধারণ সাইটের কার্টের সাথে একই, দুই জায়গা থেকেই যোগ/কমানো যায় ---- */
   const auth = useAuth();
   const authRef = useRef(auth); authRef.current = auth;
@@ -1331,7 +1344,7 @@ export default function Page() {
       try {
         const ls = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
         if (ls) {
-          if (ls.profile) setProfile(ls.profile); if (ls.daily && Array.isArray(ls.daily.done)) setDaily(ls.daily);
+          if (ls.profile) setProfile({ ...ls.profile, gender: ls.profile.gender === 'female' ? 'female' : 'male' }); if (ls.daily && Array.isArray(ls.daily.done)) setDaily(ls.daily);
           if (typeof ls.score === 'number') setScore(ls.score);
         }
       } catch { /* ignore */ }
@@ -1352,9 +1365,9 @@ export default function Page() {
   /* লগইন করা থাকলে অ্যাকাউন্টের নাম ও প্রোফাইল ছবি কার্টুনে বসে (লোকাল সেভ করা পুরনো প্রোফাইলের ওপরে) */
   useEffect(() => {
     const u = auth.user; if (!loaded || !u) return;
-    setProfile((p) => ({ name: (u.name || p.name || 'আমি').slice(0, 16), photo: u.avatar || p.photo }));
+    setProfile((p) => ({ name: (u.name || p.name || 'আমি').slice(0, 16), photo: u.avatar || p.photo, gender: p.gender === 'female' ? 'female' : 'male' }));
   }, [auth.user?.name, auth.user?.avatar, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { meRef.current?.setName(profile.name, profile.photo); }, [profile]);
+  useEffect(() => { rebuildMeRef.current?.(profile.gender === 'female' ? 'female' : 'male'); meRef.current?.setName(profile.name, profile.photo); }, [profile]);
   const uploadAvatar = async (f: File) => {
     if (!auth.user) { setProfile((p) => ({ ...p })); return; }
     try {
@@ -1610,8 +1623,19 @@ export default function Page() {
 
     /* ---------- খেলোয়াড় ও পথচারী ---------- */
     const player = new THREE.Group(); player.position.set(posRef.current.x, 0, posRef.current.z); scene.add(player);
-    const me = buildHuman({ shirt: 0x2563eb, skin: 0xc98262, style: 'short' });
+    const mkMe = (g?: Gender) => (g === 'female' ? buildHuman({ shirt: 0xdb2777, skin: 0xd9a07c, female: true, style: 'long', hair: 0x2a1a10 }) : buildHuman({ shirt: 0x2563eb, skin: 0xc98262, style: 'short' }));
+    let meGender: Gender = profileRef.current.gender === 'female' ? 'female' : 'male';
+    let me = mkMe(meGender);
     player.add(me.group); meRef.current = me; me.setName(profileRef.current.name, profileRef.current.photo);
+    rebuildMeRef.current = (g: Gender) => {
+      if (g === meGender) return;
+      meGender = g;
+      const was = me.group;
+      player.remove(was); disposeTree(was);
+      me = mkMe(g); player.add(me.group); meRef.current = me;
+      me.setName(profileRef.current.name, profileRef.current.photo);
+      if (riding) { me.setRide(true); me.group.scale.setScalar(0.62); me.group.position.set(0, 0.37, 0.15); }
+    };
 
     const looks: HumanOpts[] = [
       { shirt: 0xef4444, skin: 0xb87555, female: true, style: 'long' }, { shirt: 0xf8fafc, skin: 0xe0ac8a, hair: 0x3b2314, style: 'cap' }, { shirt: 0x16a34a, skin: 0x8d5a3b, glasses: true },
@@ -1640,8 +1664,9 @@ export default function Page() {
       },
     });
     netRef.current = net;
-    const avatars = new Map<string, { h: Human; key: string }>();
+    const avatars = new Map<string, { h: Human; key: string; g: 'f' | 'm' }>();
     const timer = setInterval(() => {
+      if (document.hidden) net.tick(performance.now()); // ট্যাব লুকালে rAF বন্ধ হয়, তাই ভয়েস/সিঙ্ক এখান থেকে চলে
       const n = [...net.peers.values()].map((p) => p.name);
       setOnline((prev) => (prev.join('|') === n.join('|') ? prev : n));
       setTalking(net.voice.count());
@@ -1870,10 +1895,14 @@ export default function Page() {
       net.tick(performance.now());
       net.peers.forEach((p) => {
         let a = avatars.get(p.id);
+        const pg: 'f' | 'm' = p.g === 'f' ? 'f' : 'm';
+        if (a && a.g !== pg) { const old = a.h.group; scene.remove(old); disposeTree(old); avatars.delete(p.id); a = undefined; } // লিঙ্গ বদলালে নতুন মডেল
         if (!a) {
           const c = [...p.id].reduce((s, ch) => s + ch.charCodeAt(0), 0);
-          const h = buildHuman({ shirt: [0xef4444, 0x22c55e, 0xf59e0b, 0xa855f7, 0x06b6d4][c % 5], female: c % 2 === 0, style: c % 2 ? 'short' : 'long' });
-          h.group.position.set(p.x, 0, p.z); scene.add(h.group); a = { h, key: '' }; avatars.set(p.id, a);
+          const h = pg === 'f'
+            ? buildHuman({ shirt: [0xdb2777, 0x8b5cf6, 0xf59e0b, 0x14b8a6, 0xef4444][c % 5], skin: [0xd9a07c, 0xe0ac8a, 0xc98262][c % 3], female: true, style: c % 3 === 0 ? 'bun' : 'long', hair: 0x2a1a10 })
+            : buildHuman({ shirt: [0x2563eb, 0x22c55e, 0xf97316, 0xa855f7, 0x06b6d4][c % 5], skin: [0xc98262, 0xb87555, 0xe0ac8a][c % 3], style: c % 3 === 0 ? 'cap' : 'short' });
+          h.group.position.set(p.x, 0, p.z); scene.add(h.group); a = { h, key: '', g: pg }; avatars.set(p.id, a);
         }
         const key = p.name + p.photo.length;
         if (a.key !== key) { a.h.setName(p.name, p.photo); a.key = key; }
@@ -2000,7 +2029,7 @@ export default function Page() {
   const startVoice = async () => {
     if (!auth.user) { router.push('/login?next=/real_shop'); return; }
     setVoiceErr('');
-    try { await netRef.current?.voice.start(); setVoiceOn(true); setMuted(false); setMessage('🎙️ ভয়েস চালু — কাছের মানুষদের কথা শুনবেন ও তারা আপনারটা শুনবে'); }
+    try { await netRef.current?.voice.start(); netRef.current?.poke(); setVoiceOn(true); setMuted(false); setMessage('🎙️ ভয়েস চালু — কাছের মানুষদের কথা শুনবেন ও তারা আপনারটা শুনবে'); }
     catch (e) {
       const m = e instanceof Error ? `${e.name} ${e.message}` : '';
       setVoiceErr(/NotAllowed|Permission|denied/i.test(m) ? 'মাইক্রোফোনের অনুমতি দিন (ব্রাউজারের অ্যাড্রেস বারের 🔒 থেকে), তারপর আবার চাপুন' : 'মাইক্রোফোন চালু করা যায়নি: ' + (e instanceof Error ? e.message : ''));
@@ -2132,6 +2161,13 @@ export default function Page() {
           </div>
           <label className={`${label} mt-3`}>আপনার নাম</label>
           <input className={inp} maxLength={16} placeholder="আপনার নাম" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} />
+          <label className={`${label} mt-3`}>আমি</label>
+          <div className="grid grid-cols-2 gap-2">
+            {([['male', '👨 ছেলে'], ['female', '👩 মেয়ে']] as const).map(([g, l]) => (
+              <button key={g} onClick={() => setProfile((p) => ({ ...p, gender: g }))}
+                className={`rounded-xl py-2.5 text-xs font-black transition active:scale-95 ${(profile.gender ?? 'male') === g ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950' : 'bg-white/10 text-slate-200 hover:bg-white/20'}`}>{l}</button>
+            ))}
+          </div>
           <p className="mt-3 text-[11px] leading-5 text-slate-400">{auth.user ? 'লগইন করা অ্যাকাউন্টের নাম ও ছবিই কার্টুনের মুখে ও মাথার ওপরে দেখাবে।' : 'লগইন করলে অ্যাকাউন্টের নাম ও ছবি নিজে থেকেই বসবে।'} লগইন থাকলে মলের সবাই (সব ডিভাইস থেকে) আপনাকে এই নাম ও ছবিসহ দেখবে।</p>
         </section>
       )}
