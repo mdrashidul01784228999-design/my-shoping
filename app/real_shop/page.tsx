@@ -540,16 +540,21 @@ function buildHuman(o: HumanOpts = {}) {
       const s2 = Math.min(img.width, img.height);
       x.drawImage(img, (img.width - s2) / 2, (img.height - s2) / 2, s2, s2, 0, 0, S, S);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-      const w = 1.15, h = 1.25; // স্ফিয়ারের সামনের অংশ (−z) জুড়ে ছবি; মাথার মতোই স্কেল
+      const w = 1.35, h = 1.4; // স্ফিয়ারের সামনের অংশ (−z) জুড়ে ছবি; মাথার মতোই স্কেল
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.306, 32, 24, Math.PI * 1.5 - w / 2, w, Math.PI / 2 - h / 2, h),
         new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       mesh.scale.set(0.9, 1.08, 0.98); mesh.renderOrder = 2; head.add(mesh); nm.face = mesh;
     };
     apply(); if (!photo) applyFace();
     if (photo) {
+      /* প্রোফাইল ছবি → নামের ট্যাগ + কার্টুনের মুখ। এক লিংকে না এলে পরের লিংক চেষ্টা (প্রক্সি → সরাসরি → মূল) */
       const im = new Image(); im.crossOrigin = 'anonymous';
+      const srcs = [...new Set([glSrc(mediaSrc(photo, API_BASE), API_BASE), mediaSrc(photo, API_BASE), photo])].filter(Boolean) as string[];
+      let si = 0;
+      const next = () => { if (si < srcs.length) im.src = srcs[si++]; };
       im.onload = () => { apply(im); applyFace(im); };
-      im.src = glSrc(mediaSrc(photo, API_BASE), API_BASE);
+      im.onerror = next;
+      next();
     }
   };
 
@@ -997,15 +1002,111 @@ function addStreetDetail(scene: THREE.Scene) {
   return { update };
 }
 
-/* ============================ অন্য মানুষ (একই ডিভাইসের অন্য ট্যাব) ============================
-   আসল ইন্টারনেট মাল্টিপ্লেয়ারের জন্য সার্ভার (WebSocket/Firebase/Supabase) লাগবে। */
-type Peer = { id: string; name: string; photo: string; x: number; z: number; r: number; w: number; a: number; seen: number };
-function createNet(getSelf: () => { x: number; z: number; r: number; w: number; a: number }, getProfile: () => Profile) {
+/* ============================ ভয়েস চ্যাট (কাছাকাছি মানুষ) ============================
+   WebRTC অডিও, সিগন্যালিং = POST /api/mall/signal (+ sync-এর উত্তরে আসে)। ১৬ মিটারের মধ্যে ভয়েস-অন মানুষদের সাথে সংযোগ,
+   দূরে গেলে আওয়াজ কমে, ২৪ মিটার ছাড়ালে সংযোগ কাটে। একসাথে সর্বোচ্চ ৫ জন। দুজনের মধ্যে ছোট আইডির জন প্রথমে কল শুরু করে (glare এড়াতে)। */
+type Sig = { id: number; from: string; kind: 'offer' | 'answer' | 'ice'; data: any };
+type VConn = { pc: RTCPeerConnection; audio: HTMLAudioElement; pend: RTCIceCandidateInit[]; out: RTCIceCandidateInit[]; fl: ReturnType<typeof setTimeout> | null; remote: boolean; born: number };
+const VOICE_NEAR = 16, VOICE_FAR = 24, VOICE_MAX = 5;
+function createVoice(sendSig: (to: string, kind: string, data: unknown) => unknown) {
+  let stream: MediaStream | null = null, on = false, muted = false;
+  let ice: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+  const conns = new Map<string, VConn>(), retry = new Map<string, number>(), early = new Map<string, RTCIceCandidateInit[]>();
+  let chain: Promise<void> = Promise.resolve();
+
+  const drop = (id: string, backoff = false) => {
+    const c = conns.get(id); if (!c) return;
+    if (c.fl) clearTimeout(c.fl);
+    try { c.pc.close(); } catch { /* ignore */ }
+    c.audio.srcObject = null; c.audio.remove(); conns.delete(id);
+    if (backoff) retry.set(id, performance.now() + 4000);
+  };
+  const make = (id: string): VConn => {
+    drop(id);
+    const pc = new RTCPeerConnection({ iceServers: ice });
+    const audio = document.createElement('audio'); audio.autoplay = true; (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true; audio.style.display = 'none'; document.body.appendChild(audio);
+    const c: VConn = { pc, audio, pend: [], out: [], fl: null, remote: false, born: performance.now() };
+    stream?.getTracks().forEach((t) => pc.addTrack(t, stream!));
+    pc.onicecandidate = (e) => {
+      if (!e.candidate) return; c.out.push(e.candidate.toJSON());
+      if (!c.fl) c.fl = setTimeout(() => { c.fl = null; const b = c.out.splice(0); if (b.length) sendSig(id, 'ice', b); }, 200);
+    };
+    pc.ontrack = (e) => { audio.srcObject = e.streams[0] ?? new MediaStream([e.track]); void audio.play().catch(() => {}); };
+    pc.onconnectionstatechange = () => { if ((pc.connectionState === 'failed' || pc.connectionState === 'closed') && conns.get(id) === c) drop(id, true); };
+    conns.set(id, c); return c;
+  };
+  const addIce = async (c: VConn, list: RTCIceCandidateInit[]) => { for (const x of list) await c.pc.addIceCandidate(x).catch(() => {}); };
+  const connect = async (id: string) => {
+    const c = make(id);
+    try { const o = await c.pc.createOffer({ offerToReceiveAudio: true }); await c.pc.setLocalDescription(o); sendSig(id, 'offer', c.pc.localDescription); } catch { drop(id, true); }
+  };
+  const one = async (s: Sig) => {
+    const id = s.from;
+    try {
+      if (s.kind === 'offer') {
+        const c = make(id);
+        await c.pc.setRemoteDescription(s.data); c.remote = true;
+        await addIce(c, [...(early.get(id) ?? []), ...c.pend.splice(0)]); early.delete(id);
+        const ans = await c.pc.createAnswer(); await c.pc.setLocalDescription(ans);
+        sendSig(id, 'answer', c.pc.localDescription);
+      } else if (s.kind === 'answer') {
+        const c = conns.get(id); if (!c || c.pc.signalingState !== 'have-local-offer') return;
+        await c.pc.setRemoteDescription(s.data); c.remote = true; await addIce(c, c.pend.splice(0));
+      } else {
+        const list: RTCIceCandidateInit[] = Array.isArray(s.data) ? s.data : [s.data], c = conns.get(id);
+        if (!c) { early.set(id, [...(early.get(id) ?? []), ...list].slice(-30)); return; }
+        if (c.remote) await addIce(c, list); else c.pend.push(...list);
+      }
+    } catch { drop(id, true); }
+  };
+
+  const start = async () => {
+    if (on) return;
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('এই ব্রাউজারে মাইক্রোফোন চলে না (https লাগে)');
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    try { const c = await api<{ ice_servers: RTCIceServer[] }>('/my/call/config', { silent: true }); if (c.ice_servers?.length) ice = c.ice_servers; } catch { /* ডিফল্ট STUN */ }
+    muted = false; on = true;
+  };
+  const stop = () => { on = false; [...conns.keys()].forEach((k) => drop(k)); stream?.getTracks().forEach((t) => t.stop()); stream = null; early.clear(); };
+  const setMuted = (m: boolean) => { muted = m; stream?.getAudioTracks().forEach((t) => { t.enabled = !m; }); };
+  const tick = (peers: Map<string, Peer>, self: { x: number; z: number }, meId: string, now: number) => {
+    if (!on) return;
+    let n = conns.size;
+    peers.forEach((p) => {
+      const id = p.id.slice(1), d = Math.hypot(p.x - self.x, p.z - self.z), c = conns.get(id);
+      if (!p.v) { if (c) drop(id); return; }
+      if (c) {
+        c.audio.volume = Math.max(0, Math.min(1, 1 - (d - 2) / (VOICE_NEAR - 2)));
+        if (d > VOICE_FAR || (c.pc.connectionState !== 'connected' && now - c.born > 20000)) drop(id, true);
+        return;
+      }
+      if (d <= VOICE_NEAR && n < VOICE_MAX && meId && Number(meId) < Number(id) && (retry.get(id) ?? 0) < now) { n++; void connect(id); }
+    });
+    conns.forEach((_, id) => { if (!peers.has('u' + id)) drop(id); });
+  };
+  return {
+    start, stop, setMuted, tick,
+    active: () => on, isMuted: () => muted,
+    count: () => [...conns.values()].filter((c) => c.pc.connectionState === 'connected').length,
+    handle: (sigs: Sig[]) => { if (!on) return; sigs.forEach((s) => { chain = chain.then(() => one(s)); }); },
+  };
+}
+
+/* ============================ অন্য মানুষ (রিয়েলটাইম) ============================
+   লগইন করা থাকলে: সার্ভার (POST /api/mall/sync, ~০.৪ সেকেন্ডে একবার) — সব ডিভাইসের সব ইউজার একসাথে, নাম-ছবিসহ, চ্যাটসহ।
+   লগইন না থাকলে: শুধু একই ডিভাইসের অন্য ট্যাব (BroadcastChannel)। */
+type Peer = { id: string; name: string; photo: string; x: number; z: number; r: number; w: number; a: number; seen: number; v?: boolean };
+type ChatMsg = { id: number; from: string; name: string; avatar: string | null; body: string; to: string | null; at: number; mine: boolean };
+type Who = { id: string; name: string; photo: string | null; x: number; z: number; me?: boolean; v?: boolean };
+type SyncRes = { peers: { id: string; name: string; photo?: string | null; x: number; z: number; r: number; w: number; a: number; v?: boolean }[]; count: number; who?: Who[]; chat: ChatMsg[]; last: number; sig?: Sig[]; sigLast?: number; me?: string };
+type NetOpts = { enabled: () => boolean; onChat: (m: ChatMsg[]) => void; onWho: (w: Who[], total: number) => void };
+function createNet(getSelf: () => { x: number; z: number; r: number; w: number; a: number }, getProfile: () => Profile, o: NetOpts) {
   const id = Math.random().toString(36).slice(2, 8);
   let bc: BroadcastChannel | null = null;
   try { bc = new BroadcastChannel('grand-mall-v1'); } catch { /* unsupported */ }
   const peers = new Map<string, Peer>();
   if (bc) bc.onmessage = (e) => {
+    if (o.enabled()) return; // সার্ভার মোডে লোকাল ট্যাব-ডুপ্লিকেট দেখাই না
     const m = e.data;
     if (!m || !m.id || m.id === id) return;
     if (m.t === 'bye') { peers.delete(m.id); return; }
@@ -1013,14 +1114,52 @@ function createNet(getSelf: () => { x: number; z: number; r: number; w: number; 
     if (m.t === 'hello') { p.name = m.name || 'অতিথি'; p.photo = m.photo || ''; } else Object.assign(p, { x: m.x, z: m.z, r: m.r, w: m.w, a: m.a });
     p.seen = performance.now(); peers.set(m.id, p);
   };
-  let lp = 0, lh = 0;
+  const state = { count: 1, server: false };
+  const voice = createVoice((to, kind, data) => post('/mall/signal', { to, kind, data }, { silent: true }).catch(() => {}));
+  let sigLast = 0, meId = '';
+  let lv = 0, lp = 0, lh = 0, ls = 0, lw = 0, last = 0, inflight = false, fails = 0, closed = false;
+
+  const sync = async (now: number) => {
+    inflight = true; ls = now;
+    try {
+      const wantWho = now - lw > 3000; if (wantWho) lw = now;
+      const r = await post<SyncRes>('/mall/sync', { ...getSelf(), since: last, who: wantWho ? 1 : 0, v: voice.active() ? 1 : 0, sig: sigLast }, { silent: true });
+      if (closed) return;
+      fails = 0; state.server = true; state.count = r.count;
+      const seen = new Set<string>(), t = performance.now();
+      for (const q of r.peers) {
+        const k = 'u' + q.id; seen.add(k);
+        const p = peers.get(k) ?? { id: k, name: q.name, photo: '', x: q.x, z: q.z, r: 0, w: 0, a: 0, seen: 0 };
+        Object.assign(p, { name: q.name, photo: q.photo || '', x: q.x, z: q.z, r: q.r, w: q.w, a: q.a, v: !!q.v, seen: t }); peers.set(k, p);
+      }
+      peers.forEach((_, k) => { if (!seen.has(k)) peers.delete(k); });
+      if (r.me) meId = r.me;
+      if (r.sig?.length) voice.handle(r.sig);
+      if (typeof r.sigLast === 'number') sigLast = Math.max(sigLast, r.sigLast);
+      if (r.who) o.onWho(r.who, r.count);
+      if (typeof r.last === 'number') last = Math.max(last, r.last);
+      if (r.chat?.length) o.onChat(r.chat);
+    } catch { fails++; } finally { inflight = false; }
+  };
+
   const tick = (now: number) => {
+    if (o.enabled()) {
+      const gap = document.hidden ? 3000 : Math.min(5000, 350 * (1 + fails * 3));
+      if (!inflight && now - ls > gap) void sync(now);
+      if (now - lv > 700) { lv = now; voice.tick(peers, getSelf(), meId, now); }
+      return; // সার্ভার মোডে stale-ক্লিন সার্ভারের উত্তর দেখেই হয়
+    }
+    state.server = false; state.count = peers.size + 1;
     if (!bc) return;
     if (now - lh > 2000) { bc.postMessage({ t: 'hello', id, ...getProfile() }); lh = now; }
     if (now - lp > 100) { bc.postMessage({ t: 'pos', id, ...getSelf() }); lp = now; }
     peers.forEach((p, k) => { if (now - p.seen > 5000) peers.delete(k); });
   };
-  return { peers, tick, close: () => { bc?.postMessage({ t: 'bye', id }); bc?.close(); } };
+  const send = async (body: string, to?: string) => { await post('/mall/chat', { body, to: to || undefined }); ls = 0; /* সাথে সাথে নতুন সিঙ্ক */ };
+  return {
+    peers, tick, state, send, voice,
+    close: () => { closed = true; voice.stop(); bc?.postMessage({ t: 'bye', id }); bc?.close(); if (o.enabled()) void post('/mall/leave', undefined, { silent: true }).catch(() => {}); },
+  };
 }
 
 /* ============================ মূল কম্পোনেন্ট ============================ */
@@ -1087,6 +1226,7 @@ export default function Page() {
   const [profile, setProfile] = useState<Profile>({ name: 'আমি', photo: '' });
   /* ---- আসল কার্ট ও ওয়ালেট (ডাটাবেস) — সাধারণ সাইটের কার্টের সাথে একই, দুই জায়গা থেকেই যোগ/কমানো যায় ---- */
   const auth = useAuth();
+  const authRef = useRef(auth); authRef.current = auth;
   const shared = useCart();
   const router = useRouter();
   const balance = auth.user?.balance ?? 0;
@@ -1116,8 +1256,25 @@ export default function Page() {
   const [touch, setTouch] = useState(false);
   const [paused, setPaused] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
-  const [panel, setPanel] = useState<'' | 'profile' | 'shops' | 'tasks' | 'help'>('');
+  const [panel, setPanel] = useState<'' | 'profile' | 'shops' | 'tasks' | 'help' | 'people'>('');
   const [online, setOnline] = useState<string[]>([]);
+  /* ---- রিয়েলটাইম: কারা আছে ও চ্যাট ---- */
+  const [people, setPeople] = useState<Who[]>([]);
+  const [onlineTotal, setOnlineTotal] = useState(1);
+  const [chat, setChat] = useState<ChatMsg[]>([]);
+  const [chatText, setChatText] = useState('');
+  const [chatTo, setChatTo] = useState<{ id: string; name: string } | null>(null);
+  const [ptab, setPtab] = useState<'who' | 'chat'>('who');
+  const [chatUnread, setChatUnread] = useState(0);
+  const [bubble, setBubble] = useState<ChatMsg | null>(null);
+  const netRef = useRef<ReturnType<typeof createNet> | null>(null);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [talking, setTalking] = useState(0);
+  const [voiceErr, setVoiceErr] = useState('');
+  const panelRef = useRef(panel); panelRef.current = panel;
+  const ptabRef = useRef(ptab); ptabRef.current = ptab;
+  const chatEnd = useRef<HTMLDivElement>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [hour, setHour] = useState(8.5);
   const [autoDay, setAutoDay] = useState(true);
@@ -1470,11 +1627,25 @@ export default function Page() {
     });
 
     let walk = 0, amt = 0;
-    const net = createNet(() => ({ x: player.position.x, z: player.position.z, r: player.rotation.y, w: walk, a: amt }), () => profileRef.current);
+    const net = createNet(() => ({ x: player.position.x, z: player.position.z, r: player.rotation.y, w: walk, a: amt }), () => profileRef.current, {
+      enabled: () => !!authRef.current.user,
+      onWho: (w, n) => { setPeople(w); setOnlineTotal(Math.max(1, n)); },
+      onChat: (msgs) => {
+        setChat((prev) => { const ids = new Set(prev.map((m) => m.id)); const add = msgs.filter((m) => !ids.has(m.id)); return add.length ? [...prev, ...add].slice(-120) : prev; });
+        const inc = msgs.filter((m) => !m.mine);
+        if (inc.length) {
+          const seenNow = panelRef.current === 'people' && ptabRef.current === 'chat';
+          if (!seenNow) { setChatUnread((c) => c + inc.length); setBubble(inc[inc.length - 1]); }
+        }
+      },
+    });
+    netRef.current = net;
     const avatars = new Map<string, { h: Human; key: string }>();
     const timer = setInterval(() => {
       const n = [...net.peers.values()].map((p) => p.name);
       setOnline((prev) => (prev.join('|') === n.join('|') ? prev : n));
+      setTalking(net.voice.count());
+      if (!net.state.server) { setOnlineTotal(net.state.count); setPeople((pv) => (pv.length ? [] : pv)); }
       if (dayRef.current.auto) setHour(Math.round((((((dayRef.current.a / (Math.PI * 2)) * 24 + 6) % 24) + 24) % 24) * 10) / 10);
     }, 1000);
 
@@ -1728,7 +1899,7 @@ export default function Page() {
     animate();
 
     return () => {
-      cancelAnimationFrame(raf); clearInterval(timer); net.close(); meRef.current = null; ro.disconnect();
+      cancelAnimationFrame(raf); clearInterval(timer); net.close(); netRef.current = null; meRef.current = null; ro.disconnect();
       window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku);
       el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp); el.removeEventListener('pointercancel', onUp); el.removeEventListener('wheel', onWheel);
@@ -1820,6 +1991,29 @@ export default function Page() {
   };
   const teleport = (s: Shop) => { tpRef.current = { x: 0, z: s.z }; setPanel(''); setMessage(`📍 ${s.name} এর সামনে এসেছেন`); };
 
+  const sendChat = async () => {
+    const t = chatText.trim(); if (!t) return;
+    if (!auth.user) { router.push('/login?next=/real_shop'); return; }
+    setChatText('');
+    try { await netRef.current?.send(t, chatTo?.id); } catch (e) { setChatText(t); setMessage('❌ মেসেজ যায়নি: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const startVoice = async () => {
+    if (!auth.user) { router.push('/login?next=/real_shop'); return; }
+    setVoiceErr('');
+    try { await netRef.current?.voice.start(); setVoiceOn(true); setMuted(false); setMessage('🎙️ ভয়েস চালু — কাছের মানুষদের কথা শুনবেন ও তারা আপনারটা শুনবে'); }
+    catch (e) {
+      const m = e instanceof Error ? `${e.name} ${e.message}` : '';
+      setVoiceErr(/NotAllowed|Permission|denied/i.test(m) ? 'মাইক্রোফোনের অনুমতি দিন (ব্রাউজারের অ্যাড্রেস বারের 🔒 থেকে), তারপর আবার চাপুন' : 'মাইক্রোফোন চালু করা যায়নি: ' + (e instanceof Error ? e.message : ''));
+    }
+  };
+  const stopVoice = () => { netRef.current?.voice.stop(); setVoiceOn(false); setMuted(false); setTalking(0); };
+  const toggleMute = () => { const m = !muted; netRef.current?.voice.setMuted(m); setMuted(m); };
+  const goPeer = (w: Who) => { tpRef.current = { x: w.x, z: w.z + 2.5 }; setPanel(''); setMessage(`📍 ${w.name} এর কাছে এসেছেন`); };
+  const fmtT = (sec: number) => new Date(sec * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  useEffect(() => { if (panel === 'people' && ptab === 'chat') setChatUnread(0); }, [panel, ptab, chat.length]);
+  useEffect(() => { chatEnd.current?.scrollIntoView({ block: 'end' }); }, [chat.length, panel, ptab]);
+  useEffect(() => { if (!bubble) return; const t = setTimeout(() => setBubble(null), 6000); return () => clearTimeout(t); }, [bubble]);
+
   const joyMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
     const r = e.currentTarget.getBoundingClientRect(), max = r.width / 2 - 24;
@@ -1836,7 +2030,7 @@ export default function Page() {
 
   /* ============================ UI ============================ */
   const closeAll = () => { setPanel(''); setCartOpen(false); setMenuOpen(false); setDotsOpen(false); };
-  const togglePanel = (p: '' | 'profile' | 'shops' | 'tasks' | 'help') => { setCartOpen(false); setMenuOpen(false); setDotsOpen(false); setPanel(panel === p ? '' : p); };
+  const togglePanel = (p: '' | 'profile' | 'shops' | 'tasks' | 'help' | 'people') => { setCartOpen(false); setMenuOpen(false); setDotsOpen(false); setPanel(panel === p ? '' : p); };
   const sheet = (w: string) => `absolute inset-x-0 bottom-0 z-50 max-h-[86dvh] overflow-y-auto rounded-t-3xl p-4 md:inset-x-auto md:bottom-auto md:right-3 md:top-16 md:max-h-[calc(100dvh-5rem)] md:rounded-3xl ${w} ${glass}`;
   const head = (icon: string, title: string, sub?: string) => (
     <div className="mb-3 flex items-center gap-3">
@@ -1847,6 +2041,7 @@ export default function Page() {
   );
   const dock: { k: string; icon: string; label: string; badge?: number; active: boolean; on: () => void }[] = [
     { k: 'shops', icon: '🏪', label: 'দোকান তালিকা', active: panel === 'shops', on: () => togglePanel('shops') },
+    { k: 'people', icon: '👥', label: 'কারা আছে ও চ্যাট', badge: chatUnread || undefined, active: panel === 'people', on: () => togglePanel('people') },
     { k: 'cart', icon: '🛒', label: 'কার্ট', badge: cartCount, active: cartOpen, on: () => { setPanel(''); setMenuOpen(false); setDotsOpen(false); setCartOpen((v) => !v); } },
     { k: 'tasks', icon: '🎯', label: 'দৈনিক টাস্ক', badge: TASKS.length - doneToday.length, active: panel === 'tasks', on: () => togglePanel('tasks') },
     { k: 'profile', icon: '👤', label: 'প্রোফাইল', active: panel === 'profile', on: () => togglePanel('profile') },
@@ -1855,7 +2050,7 @@ export default function Page() {
     { k: 'refresh', icon: '🔄', label: 'ডেটা রিফ্রেশ', active: false, on: () => { setDotsOpen(false); sync(true); } },
     { k: 'set', icon: '⚙️', label: 'সেটিংস', active: menuOpen, on: () => { setPanel(''); setCartOpen(false); setDotsOpen(false); setMenuOpen((v) => !v); } },
   ];
-  const menuBadge = cartCount + (TASKS.length - doneToday.length);
+  const menuBadge = cartCount + (TASKS.length - doneToday.length) + chatUnread;
   const tabs: ['products' | 'add' | 'shop' | 'json', string][] = [['products', '📦 পণ্য (API)']];
   const label = 'mb-1 block text-[11px] font-bold text-slate-400';
 
@@ -1937,7 +2132,124 @@ export default function Page() {
           </div>
           <label className={`${label} mt-3`}>আপনার নাম</label>
           <input className={inp} maxLength={16} placeholder="আপনার নাম" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} />
-          <p className="mt-3 text-[11px] leading-5 text-slate-400">{auth.user ? 'লগইন করা অ্যাকাউন্টের নাম ও ছবিই কার্টুনের মুখে ও মাথার ওপরে দেখাবে।' : 'লগইন করলে অ্যাকাউন্টের নাম ও ছবি নিজে থেকেই বসবে।'} আরেকটা ট্যাবে মল খুললে সেখানেও আপনাকে দেখা যাবে।</p>
+          <p className="mt-3 text-[11px] leading-5 text-slate-400">{auth.user ? 'লগইন করা অ্যাকাউন্টের নাম ও ছবিই কার্টুনের মুখে ও মাথার ওপরে দেখাবে।' : 'লগইন করলে অ্যাকাউন্টের নাম ও ছবি নিজে থেকেই বসবে।'} লগইন থাকলে মলের সবাই (সব ডিভাইস থেকে) আপনাকে এই নাম ও ছবিসহ দেখবে।</p>
+        </section>
+      )}
+
+      {/* ---------- অনলাইন পিল (কে কে আছে — নাম ও ছবিসহ) ---------- */}
+      <button onClick={() => togglePanel('people')} aria-label="কারা আছে"
+        className={`absolute left-3 top-3 z-30 flex items-center gap-2 rounded-2xl px-2.5 py-1.5 text-[11px] font-black transition active:scale-95 ${glass}`}>
+        <span className="flex -space-x-2">
+          {(people.length ? people : []).slice(0, 4).map((w) => (
+            w.photo ? <img key={w.id} src={mediaSrc(w.photo, API_BASE)} alt="" className="h-6 w-6 rounded-full border-2 border-slate-900 object-cover" />
+              : <span key={w.id} className="grid h-6 w-6 place-items-center rounded-full border-2 border-slate-900 bg-cyan-500 text-[10px]">{w.name.slice(0, 1)}</span>
+          ))}
+        </span>
+        <span><span className="text-emerald-400">●</span> {onlineTotal} জন অনলাইন{voiceOn ? (muted ? ' 🔇' : ' 🎙️') : ''}</span>
+        {chatUnread > 0 && <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-rose-500 px-1 text-[9px]">{chatUnread}</span>}
+      </button>
+
+      {/* ---------- ভয়েস চালু থাকলে দ্রুত মিউট বাটন ---------- */}
+      {voiceOn && (
+        <button onClick={toggleMute} aria-label="মিউট/আনমিউট"
+          className={`absolute bottom-10 right-5 z-30 grid h-14 w-14 place-items-center rounded-full text-2xl transition active:scale-90 ${muted ? 'bg-rose-500/90' : 'bg-emerald-500/90 shadow-lg shadow-emerald-500/40'}`}>
+          {muted ? '🔇' : '🎙️'}
+        </button>
+      )}
+
+      {/* ---------- নতুন মেসেজের ভাসমান বার্তা ---------- */}
+      {bubble && panel !== 'people' && (
+        <button onClick={() => { setPtab('chat'); setPanel('people'); setBubble(null); }}
+          className="absolute bottom-24 left-1/2 z-40 flex w-[min(92vw,380px)] -translate-x-1/2 items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/90 px-3 py-2 text-left text-xs shadow-xl backdrop-blur-md">
+          {bubble.avatar ? <img src={mediaSrc(bubble.avatar, API_BASE)} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" /> : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-cyan-500 font-black">{bubble.name.slice(0, 1)}</span>}
+          <span className="min-w-0 flex-1"><b className="block truncate text-cyan-300">{bubble.name}{bubble.to ? ' (ব্যক্তিগত)' : ''}</b><span className="block truncate">{bubble.body}</span></span>
+        </button>
+      )}
+
+      {/* ---------- কারা আছে ও চ্যাট ---------- */}
+      {panel === 'people' && (
+        <section className={sheet('md:w-[380px]')}>
+          {head('👥', 'মলে এখন কারা আছে', `${onlineTotal} জন অনলাইন`)}
+          {!auth.user ? (
+            <div className="rounded-2xl bg-white/5 p-4 text-center text-xs leading-6 text-slate-300">
+              সবার সাথে একসাথে ঘুরতে, কে আছে দেখতে ও চ্যাট করতে লগইন করুন।<br />
+              <button onClick={() => router.push('/login?next=/real_shop')} className={`${btn} mt-3`}>🔐 লগইন করুন</button>
+            </div>
+          ) : (
+            <>
+              <div className="mb-3 rounded-2xl border border-white/10 bg-white/5 p-3">
+                {!voiceOn ? (
+                  <>
+                    <button onClick={() => void startVoice()} className={`${btn} w-full`}>🎙️ ভয়েস চালু করুন</button>
+                    <p className="mt-2 text-[11px] leading-5 text-slate-400">চালু করলে {VOICE_NEAR} মিটারের মধ্যে থাকা ভয়েস-অন মানুষদের সাথে কথা বলতে পারবেন; দূরে গেলে আওয়াজ কমে যায়।</p>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <span className="flex-1 text-xs font-bold">{muted ? '🔇 আপনি মিউট' : '🎙️ ভয়েস চালু'} · <span className="text-emerald-300">{talking} জনের সাথে কথা হচ্ছে</span></span>
+                      <button onClick={toggleMute} className="rounded-xl bg-white/10 px-3 py-2 text-xs font-bold hover:bg-white/20">{muted ? '🎙️ আনমিউট' : '🔇 মিউট'}</button>
+                      <button onClick={stopVoice} className="rounded-xl bg-rose-500/20 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/30">বন্ধ</button>
+                    </div>
+                    <p className="mt-2 text-[11px] leading-5 text-slate-400">যার পাশে {VOICE_NEAR} মিটারের মধ্যে গেলে সংযোগ হবে (🎙️ চিহ্ন দেওয়া মানুষ)। হেডফোন পরলে ইকো কমে।</p>
+                  </>
+                )}
+                {voiceErr && <p className="mt-2 rounded-lg bg-rose-500/15 p-2 text-[11px] text-rose-300">{voiceErr}</p>}
+              </div>
+              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-white/5 p-1">
+                {([['who', `👥 কারা আছে (${onlineTotal})`], ['chat', `💬 চ্যাট${chatUnread ? ` (${chatUnread})` : ''}`]] as const).map(([k, l]) => (
+                  <button key={k} onClick={() => setPtab(k)} className={`rounded-xl py-2 text-[11px] font-bold transition ${ptab === k ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}>{l}</button>
+                ))}
+              </div>
+
+              {ptab === 'who' && (
+                <div className="mt-3 max-h-[52dvh] space-y-1.5 overflow-y-auto pr-1">
+                  {people.length === 0 && <div className="rounded-2xl bg-white/5 p-4 text-center text-xs text-slate-400">লোড হচ্ছে…</div>}
+                  {people.map((w) => (
+                    <div key={w.id} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2">
+                      {w.photo ? <img src={mediaSrc(w.photo, API_BASE)} alt="" className="h-11 w-11 shrink-0 rounded-full border-2 border-emerald-400 object-cover" />
+                        : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-emerald-400 bg-white/10 text-lg font-black">{w.name.slice(0, 1)}</span>}
+                      <div className="min-w-0 flex-1 leading-tight"><div className="truncate text-[13px] font-black">{w.name}{w.me ? ' (আপনি)' : ''}</div><div className="text-[10px] text-emerald-300">● অনলাইন{w.v ? ' · 🎙️ ভয়েসে আছে' : ''}</div></div>
+                      {!w.me && (
+                        <div className="flex gap-1">
+                          <button className="rounded-lg bg-white/10 px-2 py-1.5 text-[11px] font-bold hover:bg-white/20" title="ব্যক্তিগত মেসেজ" onClick={() => { setChatTo({ id: w.id, name: w.name }); setPtab('chat'); }}>💬</button>
+                          <button className="rounded-lg bg-white/10 px-2 py-1.5 text-[11px] font-bold hover:bg-white/20" title="ওর কাছে যান" onClick={() => goPeer(w)}>📍</button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {ptab === 'chat' && (
+                <div className="mt-3">
+                  <div className="h-[40dvh] space-y-2 overflow-y-auto rounded-2xl bg-black/25 p-2.5 md:h-72">
+                    {chat.length === 0 && <p className="mt-6 text-center text-xs text-slate-400">এখনো কোনো মেসেজ নেই — সবাইকে হ্যালো বলুন 👋</p>}
+                    {chat.map((m) => (
+                      <div key={m.id} className={`flex items-end gap-2 ${m.mine ? 'flex-row-reverse' : ''}`}>
+                        {m.avatar ? <img src={mediaSrc(m.avatar, API_BASE)} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" /> : <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-cyan-500 text-[11px] font-black">{m.name.slice(0, 1)}</span>}
+                        <div className={`max-w-[78%] rounded-2xl px-3 py-1.5 text-xs leading-5 ${m.mine ? 'bg-cyan-500/80 text-slate-950' : 'bg-white/10'}`}>
+                          {!m.mine && <b className="block text-[10px] text-cyan-300">{m.name}{m.to ? ' · ব্যক্তিগত' : ''}</b>}
+                          {m.mine && m.to && <b className="block text-[10px] opacity-70">ব্যক্তিগত</b>}
+                          <span className="break-words">{m.body}</span>
+                          <span className="ml-2 text-[9px] opacity-60">{fmtT(m.at)}</span>
+                        </div>
+                      </div>
+                    ))}
+                    <div ref={chatEnd} />
+                  </div>
+                  <div className="mt-2 flex items-center gap-2 text-[11px]">
+                    <span className="text-slate-400">কাকে:</span>
+                    <span className="rounded-full bg-white/10 px-2 py-0.5 font-bold">{chatTo ? `🔒 ${chatTo.name}` : '🌐 সবাইকে'}</span>
+                    {chatTo && <button className="text-sky-300 underline" onClick={() => setChatTo(null)}>সবাইকে করুন</button>}
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <input className={inp} maxLength={300} placeholder="মেসেজ লিখুন…" value={chatText} onChange={(e) => setChatText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void sendChat(); } }} />
+                    <button className={`${btn} whitespace-nowrap`} onClick={() => void sendChat()}>পাঠান</button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </section>
       )}
 
@@ -2015,7 +2327,7 @@ export default function Page() {
             </div>
           </div>
           <button className="mt-2 w-full rounded-xl bg-white/10 py-2.5 text-xs font-bold transition hover:bg-white/20" onClick={() => { setPaused((v) => !v); setMenuOpen(false); }}>{paused ? '▶️ খেলা চালু করুন' : '⏸️ খেলা পজ করুন'}</button>
-          <div className="mt-3 rounded-2xl bg-emerald-500/10 p-3 text-[11px] text-emerald-300">🟢 অনলাইন: {profile.name}{online.length ? ', ' + online.join(', ') : ''}</div>
+          <div className="mt-3 rounded-2xl bg-emerald-500/10 p-3 text-[11px] text-emerald-300">🟢 অনলাইন: {onlineTotal} জন · {profile.name}{online.length ? ', ' + online.slice(0, 6).join(', ') + (online.length > 6 ? ` +${online.length - 6}` : '') : ''}</div>
           <div className="mt-2 rounded-2xl bg-white/5 p-3 text-[11px] leading-5 text-slate-400">W A S D হাঁটা • Shift দৌড় • মাউস ড্র্যাগ / Q E ঘোরা • স্ক্রল জুম • ক্লিক = পণ্য • F = বাইক</div>
         </section>
       )}
