@@ -50,6 +50,7 @@ export default function ChatList() {
           <h1 className="text-2xl font-extrabold">চ্যাটস</h1>
           <p className="muted text-xs">যাদের সাবস্ক্রাইব করেছেন (বা যারা আপনাকে করেছে) তাদের সাথে কথা বলা যায়।</p>
         </div>
+        <Link href="/mynews/chat/groups" className="mn-x" aria-label="গ্রুপ চ্যাট" title="গ্রুপ চ্যাট">👥</Link>
         <FullscreenBtn />
       </header>
       {list !== null && !s && list.some((t) => t.online) && (

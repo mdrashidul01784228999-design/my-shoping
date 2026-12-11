@@ -1007,10 +1007,27 @@ function addStreetDetail(scene: THREE.Scene) {
    WebRTC অডিও, সিগন্যালিং = POST /api/mall/signal (+ sync-এর উত্তরে আসে)। ১৬ মিটারের মধ্যে ভয়েস-অন মানুষদের সাথে সংযোগ,
    দূরে গেলে আওয়াজ কমে, ২৪ মিটার ছাড়ালে সংযোগ কাটে। একসাথে সর্বোচ্চ ৫ জন। দুজনের মধ্যে ছোট আইডির জন প্রথমে কল শুরু করে (glare এড়াতে)। */
 type Sig = { id: number; from: string; kind: 'offer' | 'answer' | 'ice'; data: any };
-type VConn = { pc: RTCPeerConnection; audio: HTMLAudioElement; pend: RTCIceCandidateInit[]; out: RTCIceCandidateInit[]; fl: ReturnType<typeof setTimeout> | null; remote: boolean; born: number };
+type VConn = { gn?: GainNode; src?: MediaStreamAudioSourceNode; pc: RTCPeerConnection; audio: HTMLAudioElement; pend: RTCIceCandidateInit[]; out: RTCIceCandidateInit[]; fl: ReturnType<typeof setTimeout> | null; remote: boolean; born: number };
 const VOICE_NEAR = 45, VOICE_FAR = 65, VOICE_MAX = 6;
 function createVoice(sendSig: (to: string, kind: string, data: unknown) => unknown) {
   let stream: MediaStream | null = null, on = false, muted = false;
+  const BOOST = 4; // আওয়াজ সর্বোচ্চ ৪ গুণ পর্যন্ত বাড়ানো যায় (ব্রাউজারের সাধারণ ভলিউম ১ গুণেই আটকে থাকে)
+  let level = 0.8; // ভয়েসের মাস্টার আওয়াজ (০.০৫–১) — স্লাইডার থেকে বদলায়; ডিফল্ট জোরে
+  try { const v = parseFloat(localStorage.getItem('mall-voice-level2') ?? ''); if (v >= 0.05 && v <= 1) level = v; } catch { /* ignore */ }
+  let actx: AudioContext | null = null, comp: DynamicsCompressorNode | null = null;
+  const audioCtx = () => {
+    if (!actx) {
+      const C = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!C) return null;
+      try { actx = new C(); comp = actx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.2; comp.connect(actx.destination); } catch { actx = null; return null; }
+    }
+    if (actx.state === 'suspended') void actx.resume().catch(() => {});
+    return actx;
+  };
+  const setGain = (c: VConn, v: number) => { // v = ০..১ (দূরত্ব/লেভেল মিলিয়ে)
+    if (c.gn && actx) c.gn.gain.setTargetAtTime(v * BOOST, actx.currentTime, 0.08);
+    else c.audio.volume = Math.max(0, Math.min(1, v));
+  };
   let ice: RTCIceServer[] = [
     { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
     { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }, // ফ্রি ব্যাকআপ TURN (নিজের TURN সার্ভার দিলে সেটাই চলবে)
@@ -1022,13 +1039,14 @@ function createVoice(sendSig: (to: string, kind: string, data: unknown) => unkno
     const c = conns.get(id); if (!c) return;
     if (c.fl) clearTimeout(c.fl);
     try { c.pc.close(); } catch { /* ignore */ }
+    try { c.src?.disconnect(); c.gn?.disconnect(); } catch { /* ignore */ }
     c.audio.srcObject = null; c.audio.remove(); conns.delete(id);
     if (backoff) retry.set(id, performance.now() + 1500);
   };
   const make = (id: string): VConn => {
     drop(id);
     const pc = new RTCPeerConnection({ iceServers: ice });
-    const audio = document.createElement('audio'); audio.autoplay = true; (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true; audio.style.display = 'none'; document.body.appendChild(audio);
+    const audio = document.createElement('audio'); audio.autoplay = true; (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true; audio.style.display = 'none'; audio.volume = 1; document.body.appendChild(audio);
     const c: VConn = { pc, audio, pend: [], out: [], fl: null, remote: false, born: performance.now() };
     stream?.getTracks().forEach((t) => pc.addTrack(t, stream!));
     pc.onicecandidate = (e) => {
@@ -1036,7 +1054,15 @@ function createVoice(sendSig: (to: string, kind: string, data: unknown) => unkno
       if (!c.fl) c.fl = setTimeout(() => { c.fl = null; const b = c.out.splice(0); if (b.length) sendSig(id, 'ice', b); }, 200);
     };
     const tryPlay = () => { audio.play().catch(() => { const un = () => { void audio.play().catch(() => {}); }; window.addEventListener('pointerdown', un, { once: true }); window.addEventListener('keydown', un, { once: true }); }); };
-    pc.ontrack = (e) => { audio.srcObject = e.streams[0] ?? new MediaStream([e.track]); tryPlay(); };
+    pc.ontrack = (e) => {
+      const ms = e.streams[0] ?? new MediaStream([e.track]);
+      audio.srcObject = ms;
+      const x = audioCtx();
+      if (x && comp) { // Web Audio দিয়ে বাজাই (গেইন বুস্টসহ); <audio> মিউট থাকে যাতে দুবার না বাজে
+        try { c.src?.disconnect(); c.gn?.disconnect(); c.src = x.createMediaStreamSource(ms); c.gn = x.createGain(); c.gn.gain.value = level * BOOST * 0.5; c.src.connect(c.gn); c.gn.connect(comp); audio.muted = true; } catch { c.gn = undefined; audio.muted = false; }
+      }
+      tryPlay();
+    };
     pc.onconnectionstatechange = () => {
       if (conns.get(id) !== c) return;
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') drop(id, true);
@@ -1072,13 +1098,13 @@ function createVoice(sendSig: (to: string, kind: string, data: unknown) => unkno
   const start = async () => {
     if (on) return;
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('এই ব্রাউজারে মাইক্রোফোন চলে না (https লাগে)');
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     for (const path of ['/mall/ice', '/my/call/config']) {
       try { const c = await api<{ ice_servers: RTCIceServer[] }>(path, { silent: true }); if (c.ice_servers?.length) { ice = c.ice_servers; break; } } catch { /* পরের উপায় */ }
     }
-    muted = false; on = true;
+    audioCtx(); muted = false; on = true; // ব্যবহারকারীর ক্লিকের ভেতরেই অডিও চালু (অটোপ্লে-ব্লক এড়াতে)
   };
-  const stop = () => { on = false; [...conns.keys()].forEach((k) => drop(k)); stream?.getTracks().forEach((t) => t.stop()); stream = null; early.clear(); };
+  const stop = () => { on = false; try { void actx?.close(); } catch { /* ignore */ } actx = null; comp = null; [...conns.keys()].forEach((k) => drop(k)); stream?.getTracks().forEach((t) => t.stop()); stream = null; early.clear(); };
   const setMuted = (m: boolean) => { muted = m; stream?.getAudioTracks().forEach((t) => { t.enabled = !m; }); };
   const tick = (peers: Map<string, Peer>, self: { x: number; z: number }, meId: string, now: number) => {
     if (!on) return;
@@ -1087,7 +1113,9 @@ function createVoice(sendSig: (to: string, kind: string, data: unknown) => unkno
       const id = p.id.slice(1), d = Math.hypot(p.x - self.x, p.z - self.z), c = conns.get(id);
       if (!p.v) { if (c) drop(id); return; }
       if (c) {
-        c.audio.volume = Math.max(0.12, Math.min(1, 1 - (d - 4) / (VOICE_NEAR - 4)));
+        const f = Math.max(0, Math.min(1, 1 - (d - 4) / (VOICE_NEAR - 4)));
+        const target = Math.max(0.1, Math.min(1, level * (0.3 + 0.7 * f) / Math.pow(Math.max(1, conns.size), 0.35)));
+        setGain(c, target); // দূরে গেলে কমে, কাছে এলে পুরো জোরে
         if (d > VOICE_FAR || (c.pc.connectionState !== 'connected' && now - c.born > 10000)) drop(id, true);
         return;
       }
@@ -1097,6 +1125,8 @@ function createVoice(sendSig: (to: string, kind: string, data: unknown) => unkno
   };
   return {
     start, stop, setMuted, tick,
+    getLevel: () => level,
+    setLevel: (v: number) => { level = Math.max(0.05, Math.min(1, v)); try { localStorage.setItem('mall-voice-level2', String(level)); } catch { /* ignore */ } },
     active: () => on, isMuted: () => muted, busy: () => [...conns.values()].some((c) => c.pc.connectionState !== 'connected'),
     count: () => [...conns.values()].filter((c) => c.pc.connectionState === 'connected').length,
     handle: (sigs: Sig[]) => { if (!on) return; sigs.forEach((s) => { chain = chain.then(() => one(s)); }); },
@@ -1284,6 +1314,7 @@ export default function Page() {
   const [voiceOn, setVoiceOn] = useState(false);
   const [muted, setMuted] = useState(false);
   const [talking, setTalking] = useState(0);
+  const [vlevel, setVlevel] = useState(0.8);
   const [voiceErr, setVoiceErr] = useState('');
   const panelRef = useRef(panel); panelRef.current = panel;
   const ptabRef = useRef(ptab); ptabRef.current = ptab;
@@ -2029,13 +2060,14 @@ export default function Page() {
   const startVoice = async () => {
     if (!auth.user) { router.push('/login?next=/real_shop'); return; }
     setVoiceErr('');
-    try { await netRef.current?.voice.start(); netRef.current?.poke(); setVoiceOn(true); setMuted(false); setMessage('🎙️ ভয়েস চালু — কাছের মানুষদের কথা শুনবেন ও তারা আপনারটা শুনবে'); }
+    try { await netRef.current?.voice.start(); setVlevel(netRef.current?.voice.getLevel() ?? 0.8); netRef.current?.poke(); setVoiceOn(true); setMuted(false); setMessage('🎙️ ভয়েস চালু — কাছের মানুষদের কথা শুনবেন ও তারা আপনারটা শুনবে'); }
     catch (e) {
       const m = e instanceof Error ? `${e.name} ${e.message}` : '';
       setVoiceErr(/NotAllowed|Permission|denied/i.test(m) ? 'মাইক্রোফোনের অনুমতি দিন (ব্রাউজারের অ্যাড্রেস বারের 🔒 থেকে), তারপর আবার চাপুন' : 'মাইক্রোফোন চালু করা যায়নি: ' + (e instanceof Error ? e.message : ''));
     }
   };
   const stopVoice = () => { netRef.current?.voice.stop(); setVoiceOn(false); setMuted(false); setTalking(0); };
+  const changeLevel = (v: number) => { netRef.current?.voice.setLevel(v); setVlevel(v); };
   const toggleMute = () => { const m = !muted; netRef.current?.voice.setMuted(m); setMuted(m); };
   const goPeer = (w: Who) => { tpRef.current = { x: w.x, z: w.z + 2.5 }; setPanel(''); setMessage(`📍 ${w.name} এর কাছে এসেছেন`); };
   const fmtT = (sec: number) => new Date(sec * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -2185,10 +2217,30 @@ export default function Page() {
         {chatUnread > 0 && <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-rose-500 px-1 text-[9px]">{chatUnread}</span>}
       </button>
 
+
+      {/* ---------- নিচের নেভবার (হোম · দোকান · মেসেঞ্জার · ভয়েস · মল চ্যাট · কার্ট) ---------- */}
+      <nav aria-label="মল মেনু" className={`absolute inset-x-0 bottom-0 z-40 grid grid-cols-6 items-end px-1 pt-1.5 md:inset-x-auto md:bottom-3 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:rounded-2xl ${glass}`} style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 6px)' }}>
+        {([
+          { k: 'home', icon: '🏠', label: 'হোম', on: () => router.push('/'), active: false, badge: 0 },
+          { k: 'shops', icon: '🏪', label: 'দোকান', on: () => togglePanel('shops'), active: panel === 'shops', badge: 0 },
+          { k: 'msgr', icon: '💬', label: 'মেসেঞ্জার', on: () => router.push(auth.user ? '/mynews/chat' : '/login?next=/mynews/chat'), active: false, badge: 0 },
+          { k: 'voice', icon: voiceOn ? (muted ? '🔇' : '🎙️') : '🎤', label: voiceOn ? (muted ? 'আনমিউট' : 'মিউট') : 'ভয়েস', on: () => { if (voiceOn) toggleMute(); else void startVoice(); }, active: voiceOn && !muted, badge: 0 },
+          { k: 'mall', icon: '👥', label: 'মল চ্যাট', on: () => { setPtab('chat'); togglePanel('people'); }, active: panel === 'people', badge: chatUnread },
+          { k: 'cart', icon: '🛒', label: 'কার্ট', on: () => { setPanel(''); setMenuOpen(false); setDotsOpen(false); setCartOpen((v) => !v); }, active: cartOpen, badge: cartCount },
+        ]).map((t) => (
+          <button key={t.k} onClick={t.on} aria-label={t.label} aria-pressed={t.active}
+            className={`relative flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold transition active:scale-90 ${t.active ? 'text-cyan-300' : 'text-slate-300'}`}>
+            <span className={`grid h-8 w-8 place-items-center rounded-full text-lg ${t.active ? 'bg-cyan-400/20 ring-1 ring-cyan-400/60' : ''}`}>{t.icon}</span>
+            <span className="leading-none">{t.label}</span>
+            {t.badge > 0 && <span className="absolute right-1.5 top-0 grid h-4 min-w-[16px] place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">{t.badge}</span>}
+          </button>
+        ))}
+      </nav>
+
       {/* ---------- ভয়েস চালু থাকলে দ্রুত মিউট বাটন ---------- */}
       {voiceOn && (
         <button onClick={toggleMute} aria-label="মিউট/আনমিউট"
-          className={`absolute bottom-10 right-5 z-30 grid h-14 w-14 place-items-center rounded-full text-2xl transition active:scale-90 ${muted ? 'bg-rose-500/90' : 'bg-emerald-500/90 shadow-lg shadow-emerald-500/40'}`}>
+          className={`absolute bottom-24 right-5 z-30 grid h-14 w-14 place-items-center rounded-full text-2xl transition active:scale-90 ${muted ? 'bg-rose-500/90' : 'bg-emerald-500/90 shadow-lg shadow-emerald-500/40'}`}>
           {muted ? '🔇' : '🎙️'}
         </button>
       )}
@@ -2196,7 +2248,7 @@ export default function Page() {
       {/* ---------- নতুন মেসেজের ভাসমান বার্তা ---------- */}
       {bubble && panel !== 'people' && (
         <button onClick={() => { setPtab('chat'); setPanel('people'); setBubble(null); }}
-          className="absolute bottom-24 left-1/2 z-40 flex w-[min(92vw,380px)] -translate-x-1/2 items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/90 px-3 py-2 text-left text-xs shadow-xl backdrop-blur-md">
+          className="absolute bottom-40 left-1/2 z-40 flex w-[min(92vw,380px)] -translate-x-1/2 items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/90 px-3 py-2 text-left text-xs shadow-xl backdrop-blur-md">
           {bubble.avatar ? <img src={mediaSrc(bubble.avatar, API_BASE)} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" /> : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-cyan-500 font-black">{bubble.name.slice(0, 1)}</span>}
           <span className="min-w-0 flex-1"><b className="block truncate text-cyan-300">{bubble.name}{bubble.to ? ' (ব্যক্তিগত)' : ''}</b><span className="block truncate">{bubble.body}</span></span>
         </button>
@@ -2226,6 +2278,7 @@ export default function Page() {
                       <button onClick={toggleMute} className="rounded-xl bg-white/10 px-3 py-2 text-xs font-bold hover:bg-white/20">{muted ? '🎙️ আনমিউট' : '🔇 মিউট'}</button>
                       <button onClick={stopVoice} className="rounded-xl bg-rose-500/20 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/30">বন্ধ</button>
                     </div>
+                    <label className="mt-2 flex items-center gap-2 text-[11px] text-slate-300">🔊 আওয়াজ (সর্বোচ্চ ৪×)<input type="range" min={0.05} max={1} step={0.05} value={vlevel} onChange={(e) => changeLevel(parseFloat(e.target.value))} className="h-1 flex-1 accent-emerald-400" aria-label="ভয়েসের আওয়াজ" /><span className="w-8 text-right">{Math.round(vlevel * 100)}%</span></label>
                     <p className="mt-2 text-[11px] leading-5 text-slate-400">যার পাশে {VOICE_NEAR} মিটারের মধ্যে গেলে সংযোগ হবে (🎙️ চিহ্ন দেওয়া মানুষ)। হেডফোন পরলে ইকো কমে।</p>
                   </>
                 )}
@@ -2538,7 +2591,7 @@ export default function Page() {
 
       {/* ---------- জয়স্টিক (শুধু টাচ ডিভাইসে) ---------- */}
       {touch && !selected && !cartOpen && !panel && !menuOpen && (
-        <div className="absolute bottom-10 left-5 z-30 h-32 w-32 touch-none rounded-full border border-white/15 bg-slate-950/50 shadow-xl backdrop-blur-md"
+        <div className="absolute bottom-24 left-5 z-30 h-32 w-32 touch-none rounded-full border border-white/15 bg-slate-950/50 shadow-xl backdrop-blur-md"
           onPointerDown={joyStart} onPointerMove={joyMove} onPointerUp={joyEnd} onPointerCancel={joyEnd}>
           <div className="absolute left-1/2 top-1/2 h-12 w-12 rounded-full bg-gradient-to-br from-cyan-300 to-violet-400 shadow-lg" style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }} />
         </div>

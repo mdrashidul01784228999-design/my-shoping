@@ -6,13 +6,14 @@ import { useEffect, useState } from "react";
 import { useAuth, useCart } from "@/components/Providers";
 import { tk } from "@/lib/format";
 import { useWishlist } from "@/lib/wishlist";
+import { useUnreadTotals } from "@/lib/unreadStore";
 import "./home.css";
 
 export type HeadCat = { id: string; name: string; icon?: string | null };
 
 const NAV: [string, string][] = [
   ["/", "Home"], ["/products?condition=new&sort=newest", "New Products"], ["/used", "Refurbished"], ["/products?deals=1", "Deals"],
-  ["/mynews", "Blog"], ["/games", "🎮 Games"], ["/real_shop", "✦ 3D Mall"], ["/about-us", "About Us"], ["/contact-us", "Contact"],
+  ["/mynews", "Blog"], ["/mynews/chat", "💬 Messenger"], ["/games", "🎮 Games"], ["/real_shop", "✦ 3D Mall"], ["/about-us", "About Us"], ["/contact-us", "Contact"],
 ];
 
 export function SiteLogo({ size = 52 }: { size?: number }) {
@@ -37,6 +38,7 @@ const Ico = ({ d, s = 24 }: { d: string[]; s?: number }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d.map((x, i) => <path key={i} d={x} />)}</svg>
 );
 const IC = {
+  chat: ["M4 5.5h16v10.5H9.5L5 20v-4H4V5.5Z", "M8 9.5h8", "M8 12.2h5"],
   heart: ["M12 20.5s-7.5-4.6-9.6-9.2C.9 8 2.9 4.5 6.2 4.5c2 0 3.2 1 3.8 2 .6-1 1.8-2 3.8-2 3.3 0 5.3 3.5 3.8 6.8C19.5 15.9 12 20.5 12 20.5z"],
   cart: ["M3 4h2.2l2.3 10.5a2 2 0 0 0 2 1.5h7.6a2 2 0 0 0 1.9-1.4L21 8H6.2", "M10 20.3a.6.6 0 1 0 0 .01", "M17 20.3a.6.6 0 1 0 0 .01"],
   search: ["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", "M21 21l-4.3-4.3"],
@@ -53,6 +55,7 @@ export default function HomeHeader({ cats }: { cats: HeadCat[] }) {
   const { user, loading } = useAuth();
   const { count } = useCart();
   const wish = useWishlist();
+  const { chat: chatUnread } = useUnreadTotals();
   const router = useRouter();
   const path = usePathname() || "/";
   const [q, setQ] = useState("");
@@ -95,6 +98,7 @@ export default function HomeHeader({ cats }: { cats: HeadCat[] }) {
 
           <div className="sh-acts">
             <Link href="/wishlist" className="sh-act" aria-label="Wishlist"><span className="sh-ico"><Ico d={IC.heart} />{wish.count > 0 && <i>{wish.count}</i>}</span><span className="sh-act-l">Wishlist</span></Link>
+            <Link href="/mynews/chat" className="sh-act" aria-label="Messenger"><span className="sh-ico"><Ico d={IC.chat} />{chatUnread > 0 && <i>{chatUnread}</i>}</span><span className="sh-act-l">Chat</span></Link>
             <Link href="/cart" className="sh-act" aria-label="Cart"><span className="sh-ico"><Ico d={IC.cart} /><i>{count}</i></span><span className="sh-act-l">Cart</span></Link>
             <Link href="/account?tab=products" className="sh-seller"><Ico d={IC.gift} s={26} /><span>Become<br />Seller</span></Link>
           </div>

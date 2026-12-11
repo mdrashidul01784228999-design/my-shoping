@@ -344,7 +344,7 @@ a.card:active, .card-hover:active { transform: scale(.985); }
 .app-main { min-height: 70vh; }
 .dock {
   position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); transform: translateX(-50%); z-index: 60;
-  width: min(94vw, 430px); display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; padding: .4rem .35rem .3rem;
+  width: min(96vw, 500px); display: grid; grid-template-columns: repeat(6, 1fr); align-items: end; padding: .4rem .35rem .3rem;
   border-radius: 30px; border: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.02)), color-mix(in srgb, var(--bg) 68%, transparent);
   backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6);
@@ -368,12 +368,13 @@ a.card:active, .card-hover:active { transform: scale(.985); }
 .dock-badge { position: absolute; right: -.6rem; top: -.4rem; display: grid; place-items: center; min-width: 1.1rem; height: 1.1rem; padding: 0 .25rem; border-radius: 999px; font-size: .62rem; font-weight: 800; color: #2a1d00; background: var(--gold); animation: badge-pop .45s cubic-bezier(.3,1.6,.5,1); }
 @media (max-width: 767px) {
   .app-main { padding-bottom: calc(6.8rem + env(safe-area-inset-bottom, 0px)); }
-  footer { padding-bottom: 1rem; }
   .btn, .chip, .dock a, .input { touch-action: manipulation; }
   .btn:not(.btn-sm) { min-height: 2.9rem; }
   h1 { letter-spacing: -.01em; }
 }
-@media (min-width: 768px) { .dock { display: none; } }
+/* নিচের মেনু এখন ডেস্কটপেও দেখা যায়; ফুটার/কনটেন্টের নিচে জায়গা রাখা হয় */
+footer { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px)); }
+html[data-nav="off"] footer { padding-bottom: 1rem; }
 
 /* ---------- ৬) সেটিংস পেজ ---------- */
 .theme-tile { text-align: left; padding: .7rem; border-radius: 1rem; border: 1px solid var(--line); background: var(--surface); transition: transform .2s ease-out, border-color .2s, box-shadow .2s; cursor: pointer; transform-style: preserve-3d; }

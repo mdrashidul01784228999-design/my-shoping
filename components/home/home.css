@@ -21,6 +21,8 @@
 .sh-page, .sh-page *, .sh-page *::before, .sh-page *::after { box-sizing: border-box; }
 .sh-wrap { width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 16px; }
 .sh-main-area { width: 100%; max-width: 1240px; margin: 0 auto 24px; padding: 14px 16px 0; }
+/* মোবাইলে নিচের ভাসমান ডক (.dock) যেন কনটেন্ট/ফুটার ঢেকে না দেয় */
+@media (max-width: 767px) { .sh-page .sh-main-area.app-main { padding-bottom: 1rem; } }
 
 /* ---------- হেডার ---------- */
 .sh-header { background: #fff; position: relative; z-index: 40; }
@@ -298,3 +300,8 @@ html[data-motion="off"] .sh-page *, html[data-motion="off"] .sh-page *::before {
 @media (max-width: 380px) {
   .sh-act-l { display: none; } .sh-strip-in > span:first-child { display: none; } .sh-strip-in { justify-content: flex-end; }
 }
+
+/* হোমে ভাসমান চ্যাট বাটন (নিচের নেভবারের ওপরে) */
+.home-chat-fab { position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); z-index: 58; display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 999px; font-weight: 800; font-size: .85rem; color: #fff; background: linear-gradient(135deg, #ff4d8d, #d10f67); box-shadow: 0 10px 24px -8px rgba(209, 15, 103, .8); }
+.home-chat-fab b { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #fff; color: #d10f67; font-size: .7rem; }
+html[data-nav="off"] .home-chat-fab { bottom: 20px; }
