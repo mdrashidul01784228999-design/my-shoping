@@ -753,3 +753,35 @@ html[data-motion="off"] .mn-recdot { animation: none; }
 .mn-chat-head .mn-x[aria-label^="ভিডিও কল"] { color: #7c3aed; background: rgba(124,58,237,.12); border-color: rgba(124,58,237,.35); }
 .mn-msgr-root .mn-chat-head .mn-x[aria-label^="অডিও কল"] { color: #16a34a; }
 .mn-msgr-root .mn-chat-head .mn-x[aria-label^="ভিডিও কল"] { color: #7c3aed; }
+
+/* ===== চ্যাট হেডার: ৩D কল বাটন + overflow hidden (কিছুই বাইরে উপচে পড়বে না) ===== */
+.mn-chat, .mn-msgr-root.mn-chat { overflow: hidden; max-width: 100%; }
+.mn-chat-head { overflow: hidden; max-width: 100%; min-width: 0; flex-wrap: nowrap; }
+.mn-chat-head > * { flex-shrink: 0; }
+.mn-chat-head > a.flex, .mn-chat-head > .flex-1 { flex: 1 1 0; min-width: 0; flex-shrink: 1; overflow: hidden; }
+.mn-chat-head b, .mn-chat-head small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-chat-body, .mn-msgs { overflow-x: hidden; }
+.mn-bubble, .mn-msg { min-width: 0; max-width: 100%; overflow: hidden; }
+@media (max-width: 520px) { .mn-chat-head { gap: .4rem; padding-inline: .5rem; } .mn-chat-head .mn-chip { display: none; } }
+
+.mn-msgr-root .mn-chat-head .mn-x[aria-label^="অডিও কল"],
+.mn-msgr-root .mn-chat-head .mn-x[aria-label^="ভিডিও কল"],
+.mn-chat-head .mn-x[aria-label^="অডিও কল"],
+.mn-chat-head .mn-x[aria-label^="ভিডিও কল"] {
+  position: relative; width: 2.5rem; height: 2.5rem; color: #fff; border: 0; border-radius: 50%; overflow: hidden;
+  transform: perspective(300px) translateZ(0); transition: transform .18s ease, box-shadow .18s ease, filter .18s;
+}
+.mn-chat-head .mn-x[aria-label^="অডিও কল"], .mn-msgr-root .mn-chat-head .mn-x[aria-label^="অডিও কল"] {
+  background: radial-gradient(circle at 32% 25%, #8bffb0 0%, #22c55e 38%, #0b7a35 100%);
+  box-shadow: 0 6px 0 #065a26, 0 11px 16px -4px rgba(22,163,74,.65), inset 0 2px 3px rgba(255,255,255,.65), inset 0 -4px 6px rgba(0,0,0,.28);
+}
+.mn-chat-head .mn-x[aria-label^="ভিডিও কল"], .mn-msgr-root .mn-chat-head .mn-x[aria-label^="ভিডিও কল"] {
+  background: radial-gradient(circle at 32% 25%, #d2b4ff 0%, #8b5cf6 38%, #4c1d95 100%);
+  box-shadow: 0 6px 0 #3b1578, 0 11px 16px -4px rgba(124,58,237,.65), inset 0 2px 3px rgba(255,255,255,.6), inset 0 -4px 6px rgba(0,0,0,.28);
+}
+/* উপরের গ্লসি হাইলাইট */
+.mn-chat-head .mn-x[aria-label$="করুন"]::after { content: ""; position: absolute; left: 14%; top: 7%; width: 72%; height: 42%; border-radius: 50%; background: linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,0)); pointer-events: none; }
+.mn-chat-head .mn-x[aria-label$="করুন"] svg { position: relative; z-index: 1; filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); }
+.mn-chat-head .mn-x[aria-label$="করুন"]:hover:not(:disabled) { transform: translateY(-2px) scale(1.06); filter: brightness(1.08); }
+.mn-chat-head .mn-x[aria-label$="করুন"]:active:not(:disabled) { transform: translateY(4px) scale(.97); box-shadow: 0 2px 0 rgba(0,0,0,.35), inset 0 3px 6px rgba(0,0,0,.35); }
+.mn-chat-head .mn-x[aria-label$="করুন"]:disabled { filter: grayscale(.7); opacity: .5; }

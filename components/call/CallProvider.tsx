@@ -239,9 +239,12 @@ export default function CallProvider({ children }: { children: React.ReactNode }
     const cam = raw.getVideoTracks()[0];
     if (kind === "video" && cam && fxSupported()) {
       try {
-        const fx = new FxEngine(cam); fx.start(); s.fx = fx;
-        return new MediaStream([...raw.getAudioTracks(), fx.track]);
-      } catch { s.fx = null; }
+        const fx = new FxEngine(cam); fx.start();
+        // ইফেক্ট-ইঞ্জিন ফ্রেম না দিলে (কালো ভিডিও) ইফেক্ট বাদ দিয়ে সরাসরি ক্যামেরার ছবিই পাঠানো হয়
+        if (await fx.waitFrame(3000)) { s.fx = fx; return new MediaStream([...raw.getAudioTracks(), fx.track]); }
+        fx.stop();
+      } catch { /* নিচে সরাসরি ক্যামেরা */ }
+      s.fx = null;
     }
     return raw;
   };

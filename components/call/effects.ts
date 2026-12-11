@@ -65,6 +65,7 @@ export class FxEngine {
   private face: Face | null = null;
   private faceAt = 0;
   private faceBusy = false;
+  private drawn = false; // ক্যামেরার অন্তত একটি ফ্রেম ক্যানভাসে আঁকা হয়েছে কি
 
   constructor(cam: MediaStreamTrack) {
     this.canvas.width = 640; this.canvas.height = 480;
@@ -73,6 +74,11 @@ export class FxEngine {
     this.ctx = c;
     this.canFilter = typeof (c as unknown as { filter?: unknown }).filter === "string";
     this.video.muted = true; this.video.playsInline = true; this.video.autoplay = true;
+    // DOM-এর বাইরের <video> অনেক মোবাইল ব্রাউজারে (বিশেষ করে iOS) চলে না → ক্যানভাস কালো থাকে, অপর পক্ষ কিছু দেখে না।
+    // তাই অদৃশ্য অবস্থায় পেজে বসিয়ে রাখা হয়।
+    this.video.setAttribute("playsinline", "true"); this.video.setAttribute("muted", "true");
+    Object.assign(this.video.style, { position: "fixed", left: "-9999px", top: "0", width: "2px", height: "2px", opacity: "0", pointerEvents: "none" });
+    try { document.body.appendChild(this.video); } catch { /* ignore */ }
     this.setSource(cam);
     const stream = (this.canvas as HTMLCanvasElement & { captureStream: (fps?: number) => MediaStream }).captureStream(30);
     this.track = stream.getVideoTracks()[0];
@@ -84,7 +90,16 @@ export class FxEngine {
   /** ক্যামেরা বদলালে (সামনে/পেছনে) শুধু উৎস বদলায়, পাঠানো ট্র্যাক একই থাকে */
   setSource(cam: MediaStreamTrack) {
     this.video.srcObject = new MediaStream([cam]);
-    this.video.play().catch(() => {});
+    const play = () => this.video.play().catch(() => {});
+    play(); this.video.onloadedmetadata = play;
+  }
+  /** প্রথম ফ্রেম আঁকা হলে true; ms-এর মধ্যে না হলে false (তখন কল ইফেক্ট ছাড়া সরাসরি ক্যামেরায় চলে) */
+  waitFrame(ms: number): Promise<boolean> {
+    return new Promise((res) => {
+      const t0 = performance.now();
+      const tick = () => { if (this.drawn) res(true); else if (performance.now() - t0 > ms) res(false); else setTimeout(tick, 60); };
+      tick();
+    });
   }
   setFilter(id: FilterId) { this.filterId = id; }
   setFx(id: FxId) { this.fxId = id; if (id === "none") this.parts = this.parts.filter((p) => p.life < 0); }
@@ -112,6 +127,7 @@ export class FxEngine {
     if (this.timer) clearTimeout(this.timer);
     try { this.track.stop(); } catch { /* ignore */ }
     this.video.srcObject = null;
+    try { this.video.remove(); } catch { /* ignore */ }
   }
 
   private loop = () => {
@@ -132,6 +148,7 @@ export class FxEngine {
 
     if (this.canFilter) (g as unknown as { filter: string }).filter = f.css;
     g.drawImage(v, 0, 0, w, h);
+    this.drawn = true;
     if (this.canFilter) (g as unknown as { filter: string }).filter = "none";
     if (f.tint && f.blend) { g.globalCompositeOperation = f.blend; g.fillStyle = f.tint; g.fillRect(0, 0, w, h); g.globalCompositeOperation = "source-over"; }
     if (this.filterId === "drama" || this.filterId === "vintage") {

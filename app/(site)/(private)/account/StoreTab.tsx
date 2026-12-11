@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import CopyLink from "@/components/CopyLink";
 import { useAuth } from "@/components/Providers";
-import { api, post, put } from "@/lib/client";
+import { api, del, post, put } from "@/lib/client";
 import { fdate, ORDER_STATUS, tk } from "@/lib/format";
 import { toast } from "@/lib/toast";
 
@@ -12,7 +12,7 @@ type Status = { id: string; name: string; bio?: string | null; active: boolean; 
 type Renewal = { id: number; months: number; amount: number; method: string; trx_id?: string | null; status: "pending" | "approved" | "rejected"; note?: string | null; created_at: string };
 const RSTAT: Record<string, { l: string; c: string }> = { pending: { l: "⏳ যাচাই চলছে", c: "b-amber" }, approved: { l: "✅ যুক্ত হয়েছে", c: "b-green" }, rejected: { l: "❌ বাতিল", c: "b-red" } };
 type SOrder = {
-  order_no: string; status: string; date: string; total: number; source?: string; next?: string[];
+  order_no: string; status: string; date: string; total: number; source?: string; next?: string[]; can_remove?: boolean;
   buyer: { name: string; phone: string; address: string; note?: string | null };
   items: { name: string; qty: number; price: number; size?: string | null; color?: string | null }[];
 };
@@ -49,8 +49,13 @@ export default function StoreTab() {
     if (status === "cancelled" && !confirm(`অর্ডার ${no} বাতিল করবেন? স্টক ফেরত যাবে।`)) return;
     try { await put(`/my/store/orders/${no}/status`, { status }); toast.success(`অর্ডার ${ORDER_STATUS[status]?.label ?? status} করা হয়েছে`); await load(); } catch { /* টোস্টে দেখানো হয়েছে */ }
   };
+  /** ল্যান্ডিং অর্ডার মুছে ফেলা (চালু থাকলে স্টক ফেরত যায়) */
+  const removeOrder = async (no: string) => {
+    if (!confirm(`অর্ডার ${no} মুছে ফেলবেন? এটা আর ফেরানো যাবে না।`)) return;
+    try { await del(`/my/store/orders/${no}`); toast.success("অর্ডার মুছে ফেলা হয়েছে"); await load(); } catch { /* টোস্টে দেখানো হয়েছে */ }
+  };
   const ACTION: Record<string, { label: string; cls: string }> = {
-    confirmed: { label: "✅ কনফার্ম", cls: "btn-gold" }, shipped: { label: "🚚 শিপ করুন", cls: "btn-gold" }, completed: { label: "🎉 সম্পন্ন", cls: "btn-gold" }, cancelled: { label: "✕ বাতিল", cls: "btn-danger" },
+    confirmed: { label: "✅ অ্যাকসেপ্ট", cls: "btn-gold" }, shipped: { label: "🚚 শিপ করুন", cls: "btn-gold" }, completed: { label: "🎉 সম্পন্ন", cls: "btn-gold" }, cancelled: { label: "✕ বাতিল", cls: "btn-danger" },
   };
 
   const pay = async (e: React.FormEvent) => {
@@ -147,7 +152,7 @@ export default function StoreTab() {
                   {o.items.map((i, k) => <li key={k} className="flex justify-between gap-2"><span className="min-w-0 break-words">{i.name}{i.size ? ` · ${i.size}` : ""}{i.color ? ` · ${i.color}` : ""} × {i.qty}</span><span>{tk(i.price * i.qty)}</span></li>)}
                 </ul>
                 <p className="mt-1 text-right font-bold">মোট {tk(o.total)}{o.source === "landing" && <span className="muted text-xs font-normal"> (ডেলিভারি সহ · ক্যাশ অন ডেলিভারি)</span>}</p>
-                {!!o.next?.length && <div className="mt-2 flex flex-wrap justify-end gap-2">{o.next.map((n) => <button key={n} className={`btn btn-sm ${ACTION[n]?.cls ?? "btn-ghost"}`} onClick={() => setStatus(o.order_no, n)}>{ACTION[n]?.label ?? n}</button>)}</div>}
+                {(!!o.next?.length || o.can_remove) && <div className="mt-2 flex flex-wrap justify-end gap-2">{o.next?.map((n) => <button key={n} className={`btn btn-sm ${ACTION[n]?.cls ?? "btn-ghost"}`} onClick={() => setStatus(o.order_no, n)}>{ACTION[n]?.label ?? n}</button>)}{o.can_remove && <button className="btn btn-ghost btn-sm" onClick={() => removeOrder(o.order_no)}>🗑 মুছুন</button>}</div>}
               </li>
             ))}
           </ul>

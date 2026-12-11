@@ -22,11 +22,13 @@ export function mediaSrc(input: unknown, base?: string): string {
   const fix = (u: string) => (https ? u.replace(/^http:\/\//i, "https://") : u);
 
   // ১) relative: /storage/x, storage/x, products/x.jpg, /api/media/x
-  let m = v.match(/^\/?storage\/(.+)$/i);
+  let m = v.match(/^\/?(?:public\/)?storage\/(.+)$/i); // /storage/x, /public/storage/x
   if (m) return media(m[1]);
   m = v.match(/^\/?(products\/[A-Za-z0-9._\-\/]+\.(?:jpe?g|png|webp|gif))$/i);
   if (m) return media(m[1]);
   if (v.startsWith("/api/media/")) return `${B}${v}`;
+  m = v.match(/^\/?public\/api\/media\/(.+)$/i);
+  if (m) return media(m[1]);
 
   // ২) absolute / protocol-relative
   let url: URL;
@@ -35,12 +37,27 @@ export function mediaSrc(input: unknown, base?: string): string {
   const apiHost = (() => { try { return B ? bare(new URL(B).hostname) : ""; } catch { return ""; } })();
   const h = bare(host);
   // আমাদের API-র হোস্ট: লোকাল/প্রাইভেট আইপি, একই হোস্ট, বা সাবডোমেইন-সম্পর্ক (myshopings.com ↔ api.myshopings.com)
-  const ours = LOCAL.test(host) || (!!apiHost && (h === apiHost || h.endsWith("." + apiHost) || apiHost.endsWith("." + h)));
+  // আমাদের আপলোড ফোল্ডারের পথ (/storage/products|avatars|… ) হলে হোস্ট যা-ই হোক (পুরনো ডোমেইন/APP_URL ভুল) নিজের API থেকেই ছবি আনা হয়
+  const ownPath = /^(?:\/public)?\/(?:storage|api\/media)\/(?:products|avatars|voice|sliders|brands|landings|chat)\//i.test(url.pathname);
+  const ours = ownPath || LOCAL.test(host) || (!!apiHost && (h === apiHost || h.endsWith("." + apiHost) || apiHost.endsWith("." + h)));
 
-  const sp = url.pathname.match(/^\/storage\/(.+)$/i);
+  const sp = url.pathname.match(/^(?:\/public)?\/storage\/(.+)$/i);
   if (sp && ours) return fix(media(sp[1] + url.search, B || url.origin));
-  const mp = url.pathname.match(/^\/api\/media\/(.+)$/i);
+  const mp = url.pathname.match(/^(?:\/public)?\/api\/media\/(.+)$/i);
   if (mp && ours) return fix(media(mp[1], B || url.origin));
 
   return fix(url.href === v || v.startsWith("//") ? url.href : v);
+}
+
+/**
+ * WebGL (3D টেক্সচার) এর জন্য: বাইরের সাইটের (CORS হেডার নেই এমন) ছবি আমাদের API-র /api/imgproxy দিয়ে আনে।
+ * আমাদের নিজের /api/media ছবি, data:/blob: এবং Unsplash (CORS দেয়) যেমন আছে তেমন থাকে।
+ */
+export function glSrc(src: string, base?: string): string {
+  if (!src || /^(data:|blob:)/i.test(src)) return src;
+  const B = (base ?? process.env.NEXT_PUBLIC_API_BASE ?? "").trim().replace(/\/$/, "");
+  if (!B || !/^https?:\/\//i.test(src)) return src;
+  if (src.startsWith(B + "/api/media/") || src.startsWith(B + "/api/imgproxy")) return src;
+  try { if (/(^|\.)images\.unsplash\.com$/i.test(new URL(src).hostname)) return src; } catch { return src; }
+  return `${B}/api/imgproxy?url=${encodeURIComponent(src)}`;
 }

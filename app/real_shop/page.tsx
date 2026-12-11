@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { useAuth, useCart } from '@/components/Providers'; // সাইটের আসল কার্ট ও লগইন (ডাটাবেস)
-import { post } from '@/lib/client';
-import { mediaSrc } from '@/lib/media'; // সার্ভারের /storage ছবি → /api/media (CORS সহ), নইলে 3D টেক্সচারে ছবি আসে না
+import { api, compressImage, post } from '@/lib/client';
+import { glSrc, mediaSrc } from '@/lib/media'; // সার্ভারের /storage ছবি → /api/media (CORS সহ), নইলে 3D টেক্সচারে ছবি আসে না
 
 /* ============================ টাইপ ও ধ্রুবক ============================ */
 
@@ -158,7 +158,7 @@ const SAMPLE_JSON = JSON.stringify([
 // image: যেকোনো ছবির লিংক (https://...)। না দিলে kind অনুযায়ী ডিফল্ট ছবি বসে।
 const API_BASE = (process.env.NEXT_PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 const API_KEY = process.env.NEXT_PUBLIC_API_KEY ?? '';
-const DATA_URLS = { shops: `${API_BASE}/api/shops`, products: `${API_BASE}/api/products` };
+const DATA_URLS = { shops: `${API_BASE}/api/shops`, products: `${API_BASE}/api/products?sort=newest` }; // newest: নতুন আপলোড করা পণ্য আগে — শেলফ ভরে গেলেও নতুন পণ্যের ছবি বাদ পড়ে না
 const LIVE_MS = 5000;
 const SHIP_FEE = Number(process.env.NEXT_PUBLIC_SHIPPING_FEE ?? 60); // শুধু দেখানোর জন্য; আসল চার্জ সার্ভার ঠিক করে
 const nowStr = () => new Date().toLocaleTimeString('en-GB');
@@ -393,7 +393,9 @@ const photoMat = (p: { image: string; kind: string; color: number; name: string 
     m = new THREE.MeshBasicMaterial({ toneMapped: false });
     m.userData.keep = true;
     const setT = (t: THREE.Texture) => { t.colorSpace = THREE.SRGBColorSpace; t.userData.keep = true; m!.map = t; m!.needsUpdate = true; };
-    tl.load(p.image || ph(p.kind, p.color, p.name), setT, undefined, () => tl.load(ph(p.kind, p.color, p.name), setT));
+    // ১) প্রক্সি/নিজের মিডিয়া (CORS ঠিক) → ২) সরাসরি লিংক → ৩) রঙিন প্লেসহোল্ডার
+    const phd = () => tl.load(ph(p.kind, p.color, p.name), setT);
+    if (!p.image) phd(); else tl.load(glSrc(p.image, API_BASE), setT, undefined, () => (glSrc(p.image, API_BASE) !== p.image ? tl.load(p.image, setT, undefined, phd) : phd()));
     PHC.set(key, m);
   }
   return m;
@@ -470,15 +472,16 @@ function buildHuman(o: HumanOpts = {}) {
   /* মাথা */
   const head = new THREE.Group(); head.position.set(0, 3.42, 0); head.scale.setScalar(0.9); up.add(head);
   add(head, sp(0.3, 24, 18), skin, 0, 0, 0, 0.9, 1.08, 0.98);
+  const faceBits: THREE.Object3D[] = []; // চোখ/নাক/মুখ — প্রোফাইল ছবি বসলে লুকানো হয়
   for (const s2 of [-1, 1]) {
     add(head, sp(0.05), skin, s2 * 0.27, -0.02, 0.0, 0.6, 1, 0.8);
-    add(head, sp(0.055), white, s2 * 0.105, 0.05, -0.252, 1, 0.8, 0.5); add(head, sp(0.03), dark, s2 * 0.105, 0.05, -0.28, 1, 1, 0.5);
-    add(head, bx(0.1, 0.018, 0.02), hair, s2 * 0.105, 0.14, -0.265, 1, 1, 1, 0, 0, s2 * 0.12);
-    if (o.glasses) add(head, to(0.075, 0.01), dark, s2 * 0.105, 0.05, -0.285);
+    faceBits.push(add(head, sp(0.055), white, s2 * 0.105, 0.05, -0.252, 1, 0.8, 0.5), add(head, sp(0.03), dark, s2 * 0.105, 0.05, -0.28, 1, 1, 0.5));
+    faceBits.push(add(head, bx(0.1, 0.018, 0.02), hair, s2 * 0.105, 0.14, -0.265, 1, 1, 1, 0, 0, s2 * 0.12));
+    if (o.glasses) faceBits.push(add(head, to(0.075, 0.01), dark, s2 * 0.105, 0.05, -0.285));
   }
-  if (o.glasses) add(head, bx(0.06, 0.012, 0.012), dark, 0, 0.06, -0.285);
-  add(head, sp(0.04), skin, 0, -0.03, -0.285, 1, 1.1, 1); add(head, to(0.065, 0.012, Math.PI), lip, 0, -0.1, -0.27, 1, 1, 0.5, 0, 0, Math.PI);
-  if (o.beard) { add(head, sp(0.2, 14, 10), hair, 0, -0.13, -0.1, 0.95, 0.8, 0.55); add(head, bx(0.12, 0.025, 0.03), hair, 0, -0.06, -0.295); }
+  if (o.glasses) faceBits.push(add(head, bx(0.06, 0.012, 0.012), dark, 0, 0.06, -0.285));
+  faceBits.push(add(head, sp(0.04), skin, 0, -0.03, -0.285, 1, 1.1, 1), add(head, to(0.065, 0.012, Math.PI), lip, 0, -0.1, -0.27, 1, 1, 0.5, 0, 0, Math.PI));
+  if (o.beard) { faceBits.push(add(head, sp(0.2, 14, 10), hair, 0, -0.13, -0.1, 0.95, 0.8, 0.55), add(head, bx(0.12, 0.025, 0.03), hair, 0, -0.06, -0.295)); }
   const capG = G('hcap', () => new THREE.SphereGeometry(0.315, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52));
   if (st === 'hijab') {
     add(head, capG, hair, 0, 0.03, 0.02, 1.0, 1.12, 1.04); add(head, sp(0.31, 18, 14), hair, 0, -0.03, 0.12, 1.0, 1.12, 0.95); add(head, cp(0.27, 0.34), hair, 0, -0.36, 0.1, 1.05, 1, 0.8);
@@ -499,7 +502,7 @@ function buildHuman(o: HumanOpts = {}) {
   }
 
   /* নাম ট্যাগ */
-  const nm: { chest?: THREE.Mesh; tag?: THREE.Sprite } = {};
+  const nm: { chest?: THREE.Mesh; tag?: THREE.Sprite; face?: THREE.Mesh<THREE.SphereGeometry, THREE.Material> } = {};
   const setName = (name: string, photo?: string) => {
     const make = (w: number, h: number, img?: HTMLImageElement) => {
       const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -526,8 +529,28 @@ function buildHuman(o: HumanOpts = {}) {
         cm.map?.dispose(); cm.map = ct; tm.map?.dispose(); tm.map = tt;
       }
     };
-    apply();
-    if (photo) { const im = new Image(); im.onload = () => apply(im); im.src = photo; }
+    /* কার্টুনের মুখে প্রোফাইল ছবি বসানো (ছবি না থাকলে/লোড না হলে আগের কার্টুন-মুখই থাকে) */
+    const applyFace = (img?: HTMLImageElement) => {
+      if (nm.face) { head.remove(nm.face); const fm = nm.face.material as THREE.MeshBasicMaterial; fm.map?.dispose(); fm.dispose(); nm.face.geometry.dispose(); nm.face = undefined; }
+      faceBits.forEach((b) => { b.visible = !img; });
+      if (!img) return;
+      const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+      const x = c.getContext('2d')!;
+      x.beginPath(); x.ellipse(S / 2, S / 2, S / 2 - 2, S / 2 - 2, 0, 0, Math.PI * 2); x.clip();
+      const s2 = Math.min(img.width, img.height);
+      x.drawImage(img, (img.width - s2) / 2, (img.height - s2) / 2, s2, s2, 0, 0, S, S);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const w = 1.15, h = 1.25; // স্ফিয়ারের সামনের অংশ (−z) জুড়ে ছবি; মাথার মতোই স্কেল
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.306, 32, 24, Math.PI * 1.5 - w / 2, w, Math.PI / 2 - h / 2, h),
+        new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      mesh.scale.set(0.9, 1.08, 0.98); mesh.renderOrder = 2; head.add(mesh); nm.face = mesh;
+    };
+    apply(); if (!photo) applyFace();
+    if (photo) {
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => { apply(im); applyFace(im); };
+      im.src = glSrc(mediaSrc(photo, API_BASE), API_BASE);
+    }
   };
 
   let riding = false;
@@ -1169,7 +1192,20 @@ export default function Page() {
     if (!loaded) return;
     try { localStorage.setItem(LS_KEY, JSON.stringify({ profile, score, daily })); } catch { /* ignore */ }
   }, [loaded, profile, score, daily]);
+  /* লগইন করা থাকলে অ্যাকাউন্টের নাম ও প্রোফাইল ছবি কার্টুনে বসে (লোকাল সেভ করা পুরনো প্রোফাইলের ওপরে) */
+  useEffect(() => {
+    const u = auth.user; if (!loaded || !u) return;
+    setProfile((p) => ({ name: (u.name || p.name || 'আমি').slice(0, 16), photo: u.avatar || p.photo }));
+  }, [auth.user?.name, auth.user?.avatar, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { meRef.current?.setName(profile.name, profile.photo); }, [profile]);
+  const uploadAvatar = async (f: File) => {
+    if (!auth.user) { setProfile((p) => ({ ...p })); return; }
+    try {
+      const fd = new FormData(); fd.append('file', await compressImage(f, 640));
+      await api('/me/avatar', { method: 'POST', body: fd });
+      await auth.refresh(); setMessage('✅ প্রোফাইল ছবি বদলেছে — কার্টুনের মুখে দেখুন');
+    } catch (e) { setMessage('❌ ছবি আপলোড হয়নি: ' + (e instanceof Error ? e.message : '')); }
+  };
   useEffect(() => { if (shops.length && !shops.some((x) => x.id === sid)) setSid(shops[0].id); }, [shops, sid]);
 
   /* ---- রিয়েলটাইম সিঙ্ক: নির্দিষ্ট সময় পরপর + ট্যাবে ফিরলে API চেক; বদলালেই মলে আপডেট ---- */
@@ -1749,7 +1785,7 @@ export default function Page() {
     if (!np.name.trim() || !(price > 0)) return setMessage('✏️ পণ্যের নাম ও সঠিক দাম দিন');
     if (shop.products.length >= MAX_PRODUCTS) return setMessage(`❌ একটি দোকানে সর্বোচ্চ ${MAX_PRODUCTS}টি পণ্য`);
     const color = parseInt(np.color.slice(1), 16);
-    patchShop(shop.id, (s) => ({ ...s, products: [...s.products, { id: 'p' + Date.now().toString(36), name: np.name.trim(), price, image: np.image || IMG[np.kind] || ph(np.kind, color, np.name.trim()), kind: np.kind, color }] }));
+    patchShop(shop.id, (s) => ({ ...s, products: [...s.products, { id: 'p' + Date.now().toString(36), name: np.name.trim(), price, image: np.image ? mediaSrc(np.image, API_BASE) : IMG[np.kind] || ph(np.kind, color, np.name.trim()), kind: np.kind, color }] }));
     setNp({ ...np, name: '', price: '', image: '' }); setMessage('✅ পণ্য যোগ হয়েছে!');
   };
   const addDemo = () => {
@@ -1894,14 +1930,14 @@ export default function Page() {
         <section className={sheet('md:w-[360px]')}>
           {head('👤', 'আমার প্রোফাইল', 'নাম ও ছবি কার্টুনের গায়ে দেখা যাবে')}
           <div className="flex items-center gap-4 rounded-2xl bg-white/5 p-4">
-            {profile.photo ? <img src={profile.photo} alt="" className="h-20 w-20 rounded-full border-2 border-cyan-400 object-cover" /> : <div className="grid h-20 w-20 place-items-center rounded-full bg-white/10 text-3xl">👤</div>}
+            {profile.photo ? <img src={mediaSrc(profile.photo, API_BASE)} alt="" className="h-20 w-20 rounded-full border-2 border-cyan-400 object-cover" /> : <div className="grid h-20 w-20 place-items-center rounded-full bg-white/10 text-3xl">👤</div>}
             <label className={`${btn} cursor-pointer`}>📷 ছবি বাছাই করুন
-              <input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setProfile({ ...profile, photo: await fileToDataUrl(f, 160) }); }} />
+              <input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; if (auth.user) await uploadAvatar(f); else { try { setProfile({ ...profile, photo: await fileToDataUrl(f, 256) }); } catch { setMessage('❌ ছবি পড়া যায়নি'); } } }} />
             </label>
           </div>
           <label className={`${label} mt-3`}>আপনার নাম</label>
           <input className={inp} maxLength={16} placeholder="আপনার নাম" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} />
-          <p className="mt-3 text-[11px] leading-5 text-slate-400">আরেকটা ট্যাবে মল খুললে সেখানেও আপনাকে দেখা যাবে।</p>
+          <p className="mt-3 text-[11px] leading-5 text-slate-400">{auth.user ? 'লগইন করা অ্যাকাউন্টের নাম ও ছবিই কার্টুনের মুখে ও মাথার ওপরে দেখাবে।' : 'লগইন করলে অ্যাকাউন্টের নাম ও ছবি নিজে থেকেই বসবে।'} আরেকটা ট্যাবে মল খুললে সেখানেও আপনাকে দেখা যাবে।</p>
         </section>
       )}
 

@@ -102,6 +102,7 @@ export function fileUrl(u?: string | null): string {
   // 1) /storage/x বা storage/x (relative) 2) যেকোনো হোস্টের .../storage/x যেখানে হোস্ট localhost/LAN/আমাদের API
   const m =
     v.match(/^\/?storage\/(.+)$/i) ||
+    v.match(/^(?:https?:)?\/\/[^/]+(?:\/public)?\/storage\/((?:avatars|products|voice|chat)\/.+)$/i) || // আমাদের আপলোড ফোল্ডার — হোস্ট যা-ই হোক
     v.match(/^(?:https?:)?\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.\d{1,3}\.\d{1,3})(?::\d+)?\/storage\/(.+)$/i) ||
     (v.replace(/^https?:\/\//i, "").startsWith(base + "/storage/") ? [v, v.replace(/^https?:\/\//i, "").slice(base.length + 9)] : null);
   if (m) return `${IMG_BASE}/api/media/${m[1]}`;
