@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { UI_THEMES, useUi, type TextSize } from "./UiSettings";
+import { UI_FONTS, UI_THEMES, useUi, type TextSize } from "./UiSettings";
 
 function Switch({ on, onChange, icon, label, sub }: { on: boolean; onChange: (v: boolean) => void; icon: string; label: string; sub: string }) {
   return (
@@ -87,6 +87,21 @@ export default function SettingsPanel({ embedded = false }: { embedded?: boolean
         <h2 className="set-h">🔤 অক্ষরের আকার</h2>
         <div className="seg" role="radiogroup" aria-label="অক্ষরের আকার">
           {SIZES.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={ui.text === k} className={ui.text === k ? "on" : ""} onClick={() => set({ text: k })}><span style={{ fontSize: k === "sm" ? 13 : k === "md" ? 16 : 19 }}>অ</span> {l}</button>)}
+        </div>
+      </section>
+
+      {/* ফন্ট */}
+      <section>
+        <h2 className="set-h">🅰️ ফন্ট বেছে নিন</h2>
+        <div className="font-list" role="radiogroup" aria-label="ফন্ট">
+          {UI_FONTS.map((f) => (
+            <button key={f.id} type="button" role="radio" aria-checked={(ui.font || "noto") === f.id} onClick={() => set({ font: f.id })} className={`font-tile ${(ui.font || "noto") === f.id ? "on" : ""}`}>
+              <span className="font-pv" style={{ fontFamily: f.stack }}>আমার শপিং Aa</span>
+              <b className="block text-sm">{f.name}</b>
+              <span className="muted block text-[11px]">{f.sub}</span>
+              {(ui.font || "noto") === f.id && <em className="font-ck">✓</em>}
+            </button>
+          ))}
         </div>
       </section>
 
