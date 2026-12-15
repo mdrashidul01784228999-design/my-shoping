@@ -23,6 +23,7 @@ import { useTheme } from "./ThemeProvider";
 import TransactionsTab from "./TransactionsTab";
 import ProductsTab from "./ProductsTab";
 import CommentsTab from "./CommentsTab";
+import ContactTab from "./ContactTab";
 import DevicesTab from "./DevicesTab";
 import MarketsTab from "./MarketsTab";
 import MessagesTab from "./MessagesTab";
@@ -210,6 +211,7 @@ export default function Admin() {
           {tab === "devices" && <DevicesTab />}
           {tab === "messages" && <MessagesTab />}
           {tab === "comments" && <CommentsTab />}
+          {tab === "contact" && <ContactTab />}
           {tab === "news" && <NewsTab />}
           {tab === "stats" && <StatsTab s={s} />}
           {tab === "transactions" && <TransactionsTab />}

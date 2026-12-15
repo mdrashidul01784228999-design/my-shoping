@@ -50,9 +50,19 @@ const ContactUs = () => {
     e.preventDefault();
     setStatus('sending');
     try {
-      // TODO: এখানে আপনার API কল বসান, যেমন:
-      // await fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
-      await new Promise((r) => setTimeout(r, 900));
+      const base = (process.env.NEXT_PUBLIC_API_BASE ?? '').replace(/\/$/, '');
+      const res = await fetch(`${base}/api/contact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(form),
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => null);
+        const first = j?.errors ? (Object.values(j.errors)[0] as string[])?.[0] : '';
+        alert(first || j?.message || 'পাঠানো যায়নি, আবার চেষ্টা করুন');
+        setStatus('idle');
+        return;
+      }
       setStatus('sent');
       setForm({ name: '', email: '', message: '' });
     } catch {
